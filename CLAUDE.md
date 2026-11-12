@@ -71,3 +71,13 @@ Voting sessions are the performance-critical path: chair advances PNMs via the b
 ## Deployment
 
 Frontend → Vercel (root directory set to `frontend`). Backend → Render (`render.yaml` Blueprint, builds from `python_server/requirements.txt`). After deploy, update Render's `ALLOWED_ORIGINS` to include the Vercel domain. See `DEPLOYMENT.md`.
+
+## Ship policy (default from the 2026-11-10 audit; Cole to edit)
+
+This repository is public and production holds real chapter data, so the rules are stricter than the usual default.
+- May do without asking: commit and push to a feature branch, open a PR. Merge an agent's own PR only for interface copy, styling and documentation changes, once the `backend` and `frontend` checks are green and the review is clean.
+- Never merge without Cole, even with green checks: anything touching auth (`python_server/auth.py`, sign-in and signup pages), voting routes (backend voting, session and websocket code, `frontend/app/(dashboard)/voting/`), migrations, or row-level security. Open the PR and stop.
+- Always stops for Cole: SQL against production, migrations applied anywhere but a throwaway local database, secrets and connection strings (never print, commit or move a value), production settings on Render, Vercel or Supabase, deleting branches. The existing rule stays: migrations are append-only, so add the next numbered file.
+- Public repo: never commit `.audit/`, `CAPACITY_PLAYBOOK.md`, audit or security notes, real member data or any credential.
+- Verified means: `https://rushrank.vercel.app` loads and the sign-in page is reachable, the backend `/health/db` answers 200 (allow about a minute for a cold start), and the PR's `backend` and `frontend` checks are green. A change to a screen is verified by opening that screen on the live site.
+- State file: `STATE.md` in the repository root. Read it first; run /handoff before ending substantial work.
