@@ -36,6 +36,8 @@ import { fileURLToPath } from "node:url";
 const HERE = dirname(fileURLToPath(import.meta.url));
 
 export const SEED_CHAPTER_NAME = "Beta Theta Pi - Cal Poly SLO";
+// A second, small chapter the seed creates so cross-chapter access can be tested.
+export const OTHER_CHAPTER_NAME = "Sigma Nu - E2E Other Campus";
 // api-contract.mjs creates and immediately deletes chapters with this prefix.
 export const TEMP_CHAPTER_PREFIX = "E2E Temp ";
 const LOCAL_HOSTS = new Set(["localhost", "127.0.0.1", "::1", "[::1]", ""]);
@@ -71,6 +73,13 @@ export function vetUrl() {
 
   if (FORBIDDEN.test(raw)) fail(`the URL looks like a hosted database: ${shown}`);
   if (!LOCAL_HOSTS.has(host)) fail(`host "${host}" is not local: ${shown}`);
+  // Query parameters and libpq variables that can replace the host in the URL.
+  if ([...u.searchParams.keys()].some((k) => ["host", "hostaddr", "service"].includes(k.toLowerCase()))) {
+    fail(`the URL sets the host in its query string: ${shown}`);
+  }
+  if (!host && (process.env.PGHOST || process.env.PGHOSTADDR || process.env.PGSERVICE)) {
+    fail("the URL has no host and PGHOST, PGHOSTADDR or PGSERVICE is set");
+  }
   if (!NAME_OK.test(name)) fail(`database name "${name}" does not end in _e2e or _test: ${shown}`);
 
   if (process.env.DATABASE_URL && process.env.DATABASE_URL !== raw) {
@@ -125,7 +134,7 @@ export function assertDisposableDb({ allowEmpty = true, quiet = false } = {}) {
   } catch {
     fail(`database "${name}" has no chapters table. Apply supabase/migrations/*.sql to it first.`);
   }
-  const foreign = chapters.filter(([, n]) => n !== SEED_CHAPTER_NAME && !n.startsWith(TEMP_CHAPTER_PREFIX));
+  const foreign = chapters.filter(([, n]) => n !== SEED_CHAPTER_NAME && n !== OTHER_CHAPTER_NAME && !n.startsWith(TEMP_CHAPTER_PREFIX));
   if (foreign.length) {
     fail(
       `database "${name}" contains ${foreign.length} chapter(s) that the seed did not create ` +
