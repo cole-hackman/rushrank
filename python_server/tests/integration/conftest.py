@@ -15,7 +15,7 @@ queries. That is the only kind of test that can catch this class of bug.
 Running locally
 ---------------
     docker run -d --name rr-test -e POSTGRES_PASSWORD=postgres -p 5433:5432 postgres:16
-    export TEST_DATABASE_URL=postgresql://postgres:REDACTED@localhost:5433/postgres
+    export TEST_DATABASE_URL=postgresql://postgres:postgres@localhost:5433/postgres
     cd python_server && pytest -m integration
 
 Without TEST_DATABASE_URL set, every test in this directory is skipped, so the
