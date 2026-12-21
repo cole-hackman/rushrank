@@ -113,7 +113,7 @@ Setup:
 ```bash
 python -m venv .venv && source .venv/bin/activate
 pip install alembic psycopg[binary]==3.*  # or psycopg2
-export DATABASE_URL="postgresql://user:REDACTED@localhost:5432/rushrank"
+export DATABASE_URL="postgresql://user:pass@localhost:5432/rushrank"
 ```
 
 Apply:
