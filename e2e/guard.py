@@ -1,9 +1,10 @@
 """
 Database guard for the Python side of the e2e harness.
 
-e2e/seed.py TRUNCATEs eighteen tables (users and chapters included) on
-`E2E_DATABASE_URL or DATABASE_URL`, with no check on where that points. This
-wrapper is how the runbook invokes it instead:
+e2e/seed.py TRUNCATEs eighteen tables (users and chapters included). It calls
+check() from this module before it touches anything, so it cannot be pointed
+at a real database even when run directly. The runbook still goes through
+this wrapper:
 
     python3 e2e/guard.py            # check only: print the target and exit
     python3 e2e/guard.py --seed     # check, then run seed.py and fixtures.py
@@ -34,14 +35,19 @@ import os
 import re
 import runpy
 import sys
-from urllib.parse import unquote, urlparse
+from urllib.parse import parse_qsl, unquote, urlparse
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 SEED_CHAPTER_NAME = "Beta Theta Pi - Cal Poly SLO"
+# A second, small chapter the seed creates so cross-chapter access can be tested.
+OTHER_CHAPTER_NAME = "Sigma Nu - E2E Other Campus"
 TEMP_CHAPTER_PREFIX = "E2E Temp "  # api-contract.mjs creates and deletes these
 LOCAL_HOSTS = {"localhost", "127.0.0.1", "::1", ""}
 FORBIDDEN = re.compile(r"supabase|render\.com|onrender|pooler|neon\.tech|amazonaws|rds\.|azure|gcp|cloud", re.I)
 NAME_OK = re.compile(r"(_e2e|_test)$")
+# Query parameters and libpq variables that can replace the host in the URL.
+HOST_PARAMS = {"host", "hostaddr", "service"}
+HOST_ENV = ("PGHOST", "PGHOSTADDR", "PGSERVICE")
 
 
 def refuse(reason: str) -> None:
@@ -65,6 +71,10 @@ def vet_url() -> tuple[str, str, str]:
         refuse(f"the URL looks like a hosted database: {shown}")
     if host not in LOCAL_HOSTS:
         refuse(f'host "{host}" is not local: {shown}')
+    if HOST_PARAMS & {k.lower() for k, _ in parse_qsl(u.query)}:
+        refuse(f"the URL sets the host in its query string: {shown}")
+    if not host and any(os.environ.get(v) for v in HOST_ENV):
+        refuse("the URL has no host and PGHOST, PGHOSTADDR or PGSERVICE is set")
     if not NAME_OK.search(name):
         refuse(f'database name "{name}" does not end in _e2e or _test: {shown}')
     return raw, name, shown
@@ -98,7 +108,7 @@ async def check() -> str:
         chapters = await conn.fetch("select name from chapters")
         foreign = [
             c["name"] for c in chapters
-            if c["name"] != SEED_CHAPTER_NAME and not c["name"].startswith(TEMP_CHAPTER_PREFIX)
+            if c["name"] not in (SEED_CHAPTER_NAME, OTHER_CHAPTER_NAME) and not c["name"].startswith(TEMP_CHAPTER_PREFIX)
         ]
         if foreign:
             refuse(
@@ -120,7 +130,7 @@ def main() -> None:
         print("guard: safe to proceed. (check only; pass --seed to wipe and reseed)")
         return
 
-    # Close the fallback: both scripts read `E2E_DATABASE_URL or DATABASE_URL`.
+    # Keep the two variables equal for anything the scripts start.
     os.environ["DATABASE_URL"] = raw
     os.environ["E2E_DATABASE_URL"] = raw
     if not os.environ.get("SUPABASE_JWT_SECRET"):
