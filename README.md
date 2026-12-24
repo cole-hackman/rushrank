@@ -162,7 +162,7 @@ cutoffs, bid lists, and exports.
 ## 🔀 Tradeoffs
 
 **Raw SQL instead of an ORM.** Full control and no hidden queries — and the
-cost is documented in this repo's own audit (`docs/AUDIT-2026-08.md`): two
+cost is documented in an August 2026 audit (kept in the private notes): two
 incompatible schema definitions coexisted for months, the mock-based unit
 tests couldn't notice, and a production database matching neither committed
 schema was the result. The fix was reconciling everything onto
