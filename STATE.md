@@ -12,7 +12,7 @@ Open PRs, all awaiting Cole: #23 `fix/public-site-url` into `main`, then a stack
 
 ## Next
 
-1. Renumber the stack's new migrations before merging: `0019_rls_deny_all.sql` (#24) and `0020_self_check_in.sql` reuse numbers that `main` now has. Check `0019_rls_deny_all.sql` against what is already applied.
+1. `0019_rls_deny_all.sql` (#24) is renumbered to `0021_rls_deny_all.sql` (2026-12-24). It is NOT applied to production: `0019`/`0020` on `main` already enable row-level security there, and `0021` adds the grant revocation on top. `0020_self_check_in.sql` in #27 still needs the next free number.
 2. Cole reviews and merges the #23 to #27 stack, then confirms the Render backend is up (see Landmines).
 3. #24 also adds `.claude/settings.json`: keep the union of its deny rules and the ones on `main`.
 
