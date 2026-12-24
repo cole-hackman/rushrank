@@ -12,17 +12,17 @@ add descriptions of unfixed weaknesses here.
   - About recruits: name, email, phone, hometown, major, year, photo, grades
     where a chapter uses them, attendance, tags, notes, votes and bid outcome.
     Personal, and the opinions about a person are the most sensitive part.
-  - About members: name, email, role, how they voted, what they wrote. A note
-    marked anonymous hides the author from readers; the author is still stored.
+  - About members: name, email, role, how they voted, what they wrote. Notes
+    can be marked anonymous; the author is still stored.
   - Secrets: the database connection string and the Supabase service role key
     (server only). Error reports go to Sentry only when a DSN is set.
 - **Trust boundaries:**
   - The browser is untrusted. The Supabase anon key in it is public by design.
-  - The API is where access is decided: it checks the Supabase JWT and then
+  - The API is where access has to be decided: verify the Supabase JWT, then
     the caller's chapter and role. It talks to Postgres directly, so do not
     rely on row-level security to restrict it.
-  - Row-level security (migrations `0019`, `0020`) covers direct access with
-    the public key.
+  - Row-level security (migrations `0019`, `0020`) is there for direct access
+    with the public key.
   - Public routes under `/public/` take input with no sign-in.
   - Third parties: Supabase (database, auth, storage), Vercel, Render,
     MailerLite for invitations, Sentry.
@@ -38,6 +38,7 @@ add descriptions of unfixed weaknesses here.
   - Chair and officer actions are checked for role on the server, not only
     hidden in the interface.
   - A locked or ended session accepts no votes.
+  - An anonymous note does not reveal its author to other members.
   - Live updates reach only people allowed to see that session.
   - The read-only demo account cannot write.
   - No credential and no real person's data is committed (the repo is public).
