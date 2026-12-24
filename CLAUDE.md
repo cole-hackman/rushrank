@@ -10,6 +10,8 @@ RushRank — fraternity rush management app. Next.js 14 frontend (`frontend/`) +
 
 `bash scripts/check.sh` runs every pre-PR check (CI runs the same script). Add `--full` for the read-only e2e suites against a running local stack (`e2e/RUNBOOK.md`).
 
+To see a change work, use the `verify` skill (`.claude/skills/verify/SKILL.md`): `scripts/local_stack.py` runs the whole app on a throwaway database with made-up people. Read `docs/PRODUCT.md`, `docs/DESIGN.md` or `docs/SECURITY.md` before changing behaviour, screens or access rules; review against `REVIEW.md`.
+
 ### Frontend (cd `frontend/`)
 - `npm run dev` — Next.js dev server on port 3000
 - `npm run build` / `npm start`
@@ -50,14 +52,14 @@ RushRank — fraternity rush management app. Next.js 14 frontend (`frontend/`) +
 
 ### Frontend (`frontend/`)
 - App Router. Authenticated app lives under `app/(dashboard)/` (admin, analytics, bid-list, compare, dashboard, events, exports, pipeline, pnms, profile, results, rush, settings, voting). Public/auth routes: `app/(marketing)`, `app/login`, `app/intake`, `app/interest`, `app/demo`.
-- `lib/api.ts` — HTTP client; resolves base URL from `NEXT_PUBLIC_API_BASE_URL` (or legacy `NEXT_PUBLIC_API_URL`) and appends `/api` if missing. JWT pulled from `localStorage.access_token`. Chapter ID is cached in localStorage with 24h TTL.
+- `lib/api.ts` — HTTP client; resolves base URL from `NEXT_PUBLIC_API_BASE_URL` (or legacy `NEXT_PUBLIC_API_URL`) and appends `/api` if missing. The JWT comes from the live Supabase session (`lib/auth.ts`). Chapter ID is cached in localStorage with 24h TTL.
 - `lib/supabaseClient.ts` — direct Supabase client for auth.
 - `hooks/useSessionWebSocket.ts` — websocket client for live voting sessions; derives the socket origin from the API base URL.
 - `lib/queries.ts` — react-query hooks layered on top of `api.ts`.
 - UI uses Subframe + Radix + Tailwind. `frontend/ui/` contains generated Subframe components.
 
 ### Data model
-- Multi-tenant by `chapter_id`. Core tables: `users`, `chapters`, `memberships` (role: admin/exec/member), `pnms`, `voting_rounds`, `votes`, `notes`, `events`, `attendance`, plus session/questionnaire/tag/invitation tables added via migrations.
+- Multi-tenant by `chapter_id`. Core tables: `users`, `chapters`, `memberships` (role: admin/exec/member), `pnms`, `voting_rounds`, `votes`, `pnm_notes`, `events`, `event_attendance`, plus session/questionnaire/tag/invitation tables added via migrations.
 - RLS policies enforce chapter isolation in Supabase; backend additionally uses service role key for cross-row operations.
 
 ### Live voting flow
