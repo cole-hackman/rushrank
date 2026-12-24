@@ -15,7 +15,7 @@ import pytest
 pytestmark = pytest.mark.integration
 
 MIGRATION = (
-    pathlib.Path(__file__).resolve().parents[3] / "supabase" / "migrations" / "0019_rls_deny_all.sql"
+    pathlib.Path(__file__).resolve().parents[3] / "supabase" / "migrations" / "0021_rls_deny_all.sql"
 )
 
 

@@ -1,4 +1,4 @@
--- 0019_rls_deny_all.sql
+-- 0021_rls_deny_all.sql
 --
 -- Close the Supabase REST API to the public key.
 --
