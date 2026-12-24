@@ -8,11 +8,16 @@ RushRank — fraternity rush management app. Next.js 14 frontend (`frontend/`) +
 
 ## Commands
 
+`bash scripts/check.sh` runs every pre-PR check (CI runs the same script). Add `--full` for the read-only e2e suites against a running local stack (`e2e/RUNBOOK.md`).
+
+To see a change work, use the `verify` skill (`.claude/skills/verify/SKILL.md`): `scripts/local_stack.py` runs the whole app on a throwaway database with made-up people. Read `docs/PRODUCT.md`, `docs/DESIGN.md` or `docs/SECURITY.md` before changing behaviour, screens or access rules; review against `REVIEW.md`.
+
 ### Frontend (cd `frontend/`)
 - `npm run dev` — Next.js dev server on port 3000
 - `npm run build` / `npm start`
 - `npm run lint` — Next lint
 - `npm run typecheck` — `tsc --noEmit`
+- `npm run test` — vitest
 
 ### Backend (repo root)
 - `python run_fastapi.py` — uvicorn on 127.0.0.1:8000 with reload. `BIND_HOST=0.0.0.0` to reach it from another device.
@@ -35,7 +40,6 @@ RushRank — fraternity rush management app. Next.js 14 frontend (`frontend/`) +
 ### Two-tier split
 - **Frontend** is a standalone Next.js 14 app under `frontend/` with its own `package.json`, `tsconfig.json`, and `node_modules`. It talks to the FastAPI backend over HTTP and to Supabase directly for auth + realtime + storage.
 - **Backend** is a FastAPI app (`python_server/main.py`) that owns all business logic and DB writes. It validates Supabase JWTs (JWKS) on every protected request.
-- The **root `package.json`** is stale leftover from a previous Express/Drizzle stack (references `server/index.ts` which no longer exists). Do not use root `npm run dev`/`build`; the live stack is `frontend/` + `python_server/`.
 
 ### Backend layering (`python_server/`)
 - `main.py` — FastAPI app, CORS, lifespan-managed asyncpg pool, path normalization middleware, global exception handler that re-applies CORS headers on 500s, WebSocket endpoint at `/ws/session/{session_id}` (the client's first message must be `{"type":"auth","token":...}`).
@@ -48,15 +52,16 @@ RushRank — fraternity rush management app. Next.js 14 frontend (`frontend/`) +
 - Routes are mounted under both `/api/v1` (canonical) and `/api` (backward compat) — keep this dual mount when adding routes.
 
 ### Frontend (`frontend/`)
-- App Router. Authenticated app lives under `app/(dashboard)/` (admin, analytics, compare, events, exports, pnms, profile, results, rush, settings, voting). Public/auth routes: `app/login`, `app/intake`, `app/demo*`.
-- `lib/api.ts` — HTTP client; resolves base URL from `NEXT_PUBLIC_API_BASE_URL` (or legacy `NEXT_PUBLIC_API_URL`) and appends `/api` if missing. JWT pulled from `localStorage.access_token`. Chapter ID is cached in localStorage with 24h TTL.
-- `lib/supabaseClient.ts`, `lib/realtime.ts` — direct Supabase client for auth + realtime subscriptions.
+- App Router. Authenticated app lives under `app/(dashboard)/` (admin, analytics, bid-list, compare, dashboard, events, exports, pipeline, pnms, profile, results, rush, settings, voting). Public/auth routes: `app/(marketing)`, `app/login`, `app/intake`, `app/interest`, `app/demo`.
+- `lib/api.ts` — HTTP client; resolves base URL from `NEXT_PUBLIC_API_BASE_URL` (or legacy `NEXT_PUBLIC_API_URL`) and appends `/api` if missing. The JWT comes from the live Supabase session (`lib/auth.ts`). Chapter ID is cached in localStorage with 24h TTL.
+- `lib/supabaseClient.ts` — direct Supabase client for auth.
+- `hooks/useSessionWebSocket.ts` — websocket client for live voting sessions; derives the socket origin from the API base URL.
 - `lib/queries.ts` — react-query hooks layered on top of `api.ts`.
 - UI uses Subframe + Radix + Tailwind. `frontend/ui/` contains generated Subframe components.
 
 ### Data model
-- Multi-tenant by `chapter_id`. Core tables: `users`, `chapters`, `memberships` (role: admin/exec/member), `pnms`, `voting_rounds`, `votes`, `notes`, `events`, `attendance`, plus session/questionnaire/tag/invitation tables added via migrations.
-- Chapter isolation is enforced by the backend, which is the only thing that reads or writes tables. The frontend never queries a table through the Supabase client. `0019_rls_deny_all.sql` enables row-level security on every table and revokes the public roles' grants so the anon key can read nothing. Confirm it has been applied to production before relying on it.
+- Multi-tenant by `chapter_id`. Core tables: `users`, `chapters`, `memberships` (role: admin/exec/member), `pnms`, `voting_rounds`, `votes`, `pnm_notes`, `events`, `event_attendance`, plus session/questionnaire/tag/invitation tables added via migrations.
+- Chapter isolation is enforced by the backend, which is the only thing that reads or writes tables. The frontend never queries a table through the Supabase client. `0019_enable_rls_public_tables.sql` and `0020_fix_memberships_policy_recursion.sql` (applied to production) enable row-level security on every table. `0021_rls_deny_all.sql` also revokes the public roles' grants so the anon key can read nothing; confirm it has been applied to production before relying on it.
 
 ### Live voting flow
 Voting sessions are the performance-critical path: chair advances PNMs via the backend, which writes to `votes` and broadcasts over the websocket. Mobile swipe UI in `app/(dashboard)/voting/`. When changing voting logic, check both `VotingService`/`SessionService` and the websocket broadcast contract.
@@ -72,3 +77,14 @@ Voting sessions are the performance-critical path: chair advances PNMs via the b
 ## Deployment
 
 Frontend → Vercel (root directory set to `frontend`). Backend → Render (`render.yaml` Blueprint, builds from `python_server/requirements.txt`). After deploy, update Render's `ALLOWED_ORIGINS` to include the Vercel domain. See `DEPLOYMENT.md`.
+
+## Ship policy (default from the 2026-11-10 audit; Cole to edit)
+
+This repository is public and production holds real chapter data, so the rules are stricter than the usual default.
+- May do without asking: commit and push to a feature branch, open a PR. Merge an agent's own PR only for interface copy, styling and documentation changes, once the `backend` and `frontend` checks are green and the review is clean.
+- Never merge without Cole, even with green checks: anything touching auth (`python_server/auth.py`, sign-in and signup pages), voting routes (backend voting, session and websocket code, `frontend/app/(dashboard)/voting/`), migrations, or row-level security. Open the PR and stop.
+- Always stops for Cole: SQL against production, migrations applied anywhere but a throwaway local database, secrets and connection strings (never print, commit or move a value), production settings on Render, Vercel or Supabase, deleting branches. The existing rule stays: migrations are append-only, so add the next numbered file.
+- Public repo: never commit `.audit/`, `CAPACITY_PLAYBOOK.md`, audit or security notes, real member data or any credential.
+- Verified means: `https://rushrank.vercel.app` loads and the sign-in page is reachable, the backend `/health/db` answers 200 (allow about a minute for a cold start), and the PR's `backend` and `frontend` checks are green. A change to a screen is verified by opening that screen on the live site.
+- Checks: `bash scripts/check.sh`.
+- State file: `STATE.md` in the repository root. Read it first; run /handoff before ending substantial work.
