@@ -84,8 +84,18 @@ export default function RushPage() {
       return;
     }
     loadAttendance();
-    const interval = setInterval(loadAttendance, 5000);
-    return () => clearInterval(interval);
+    // Poll while the tab is visible, and catch up when it becomes visible again
+    const interval = setInterval(() => {
+      if (!document.hidden) loadAttendance();
+    }, 5000);
+    const onVisible = () => {
+      if (!document.hidden) loadAttendance();
+    };
+    document.addEventListener("visibilitychange", onVisible);
+    return () => {
+      clearInterval(interval);
+      document.removeEventListener("visibilitychange", onVisible);
+    };
   }, [activeEventId]);
 
   const loadAttendance = async () => {

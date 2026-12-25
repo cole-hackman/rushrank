@@ -84,9 +84,18 @@ export function CheckInView({ onBack }: CheckInViewProps) {
     if (selectedEventId) {
       loadAttendance();
       loadPnms();
-      // Poll attendance every 3 seconds
-      const interval = setInterval(loadAttendance, 3000);
-      return () => clearInterval(interval);
+      // Poll attendance every 3 seconds while the tab is visible
+      const interval = setInterval(() => {
+        if (!document.hidden) loadAttendance();
+      }, 3000);
+      const onVisible = () => {
+        if (!document.hidden) loadAttendance();
+      };
+      document.addEventListener("visibilitychange", onVisible);
+      return () => {
+        clearInterval(interval);
+        document.removeEventListener("visibilitychange", onVisible);
+      };
     }
   }, [selectedEventId]);
 
