@@ -12,6 +12,7 @@ import time
 import ecdsa
 import httpx
 import pytest
+import rsa
 from fastapi import HTTPException
 from fastapi.security import HTTPAuthorizationCredentials
 from jose import jwk, jwt
@@ -42,8 +43,10 @@ class KeyServer:
         self.keys = list(jwks)
         self.requests = 0
 
+    url = "https://auth.example.invalid/auth/v1/keys"
+
     def __call__(self, request: httpx.Request) -> httpx.Response:
-        assert request.url.host == "auth.example.invalid", request.url
+        assert str(request.url) == self.url, request.url
         self.requests += 1
         return httpx.Response(200, json={"keys": self.keys})
 
@@ -133,6 +136,32 @@ async def test_a_rotated_key_is_picked_up(signing):
     assert payload["sub"] == "user-1"
 
 
+async def test_the_key_set_url_can_be_overridden(signing, monkeypatch):
+    pem, server = signing
+    server.url = "https://auth.example.invalid/custom/jwks.json"
+    monkeypatch.setenv("SUPABASE_JWKS_URL", server.url)
+
+    assert (await auth.verify_token(_token(pem)))["sub"] == "user-1"
+
+
+async def test_an_rsa_signed_token_is_accepted(signing):
+    """Older Supabase projects sign with RS256."""
+    _, server = signing
+    public, private = rsa.newkeys(1024)
+    pem = private.save_pkcs1().decode()
+    server.keys = [{**jwk.construct(pem, "RS256").public_key().to_dict(), "kid": "rsa-1"}]
+    claims = {"sub": "user-1", "exp": int(time.time()) + 600}
+
+    good = jwt.encode(claims, pem, algorithm="RS256", headers={"kid": "rsa-1"})
+    assert (await auth.verify_token(good))["sub"] == "user-1"
+
+    _, other_private = rsa.newkeys(1024)
+    forged = jwt.encode(
+        claims, other_private.save_pkcs1().decode(), algorithm="RS256", headers={"kid": "rsa-1"}
+    )
+    assert await _rejected(forged) == 401
+
+
 async def test_a_shared_secret_token_is_accepted_only_with_the_right_secret(signing, monkeypatch):
     monkeypatch.setenv("SUPABASE_JWT_SECRET", "right-secret")
     claims = {"sub": "user-1", "exp": int(time.time()) + 600}
@@ -170,6 +199,12 @@ async def test_a_token_without_a_subject_is_not_a_user(signing):
 
     with pytest.raises(HTTPException) as refused:
         await auth.get_current_user(_request(), _bearer(token))
+    assert refused.value.status_code == 401
+
+
+async def test_no_credentials_is_not_a_user():
+    with pytest.raises(HTTPException) as refused:
+        await auth.get_current_user(_request(), None)
     assert refused.value.status_code == 401
 
 
