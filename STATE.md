@@ -2,19 +2,19 @@
 
 Read this first. Rewritten each session by /handoff, never appended to.
 
-## Now (2026-12-24)
+## Now (2026-12-25)
 
 RushRank (fraternity rush voting; Next.js `frontend/`, FastAPI `python_server/`, Supabase Postgres; Vercel + Render). Real pilot chapter data is in production and this repository is public.
 
-#23 and #24 (the security stack), #34 (verify skill and `scripts/local_stack.py`), #35, #36 (fonts), #38 (README) and #39 (docs answers) are merged. `0019` and `0020` are applied to production; `0021_rls_deny_all.sql` is merged and NOT applied.
+Seven PRs are open, all awaiting Cole. Four are from the 2026-12-25 cleanup pass, each with green `backend` and `frontend` checks and independent of the others (they merge in any order, and cleanly with #25 to #27): #41 dead code and unused dependencies, #42 performance (touches every database call through the pool, so review it as such), #43 tests (removes three test files that asserted nothing, adds real auth and vote tests), #44 SEO metadata (touches `app/login/` markup). The other three are #25, #26 and #27, which are stacked; the migration in #27 needs the next free number.
 
-Open, awaiting Cole: #37 `fix/export-note-author` (backend), and #25, #26, #27, which are stacked. `0020_self_check_in.sql` in #27 needs the next free number.
+`0019` and `0020` are applied to production. `0021_rls_deny_all.sql` is merged; whether it is applied was last checked on 2026-12-24 (it was not) and not rechecked since.
 
 ## Next
 
-1. Cole reviews and merges #37.
-2. Fix `scripts/local_stack.py`: on `main` its seed step stops because `e2e/guard.py` rejects a database URL with the host in the query string. Connecting over 127.0.0.1 passes the guard.
-3. Cole decides on #25 to #27.
+1. Cole reviews and merges #41 to #44, then decides on #25 to #27.
+2. Fix `scripts/local_stack.py`: on `main` its seed step stops because `e2e/guard.py` rejects a database URL with the host in the query string. Connecting over 127.0.0.1 passes the guard. (Recorded 2026-12-24, not rechecked.)
+3. Decide the site's own logo: the icon, `logo.png` and any share image are still one fraternity's emblem, so #44 sets no share image.
 
 ## Decisions
 
@@ -27,11 +27,10 @@ Recorded in `CLAUDE.md` before 2026-11-12 and copied here word for word; no date
 
 ## Landmines
 
-- Local branches ending `-old-history`, and any branch cut before the 2026-12-21 rewrite, must not be pushed or merged.
-- Production backend: one request to `https://rushrank-backend.onrender.com/health` timed out at 40 s on 2026-11-12. The `Warm Backend` workflow is `disabled_manually` (checked 2026-12-21).
-- `DEPLOYMENT.md:68` and `:71` name `rushrank-frontend.vercel.app`, which returned 404 on 2026-11-12; the live site is `https://rushrank.vercel.app`.
+- Local branches ending `-old-history`, and any branch or checkout cut before the history rewrites of 2026-12-21 and 2026-12-25, must not be pushed or merged. Work from a fresh worktree of `origin/main`.
+- Production backend sleeps when idle: a cold request to `/health/db` took 20 to 40 s on 2026-12-25. The `Warm Backend` workflow is `disabled_manually` (checked 2026-12-25).
 - Untracked and local-only, never push to this public repo: `.audit/`, `CAPACITY_PLAYBOOK.md`, and local branch `wip/marketing-and-server-updates-2026-08-08` (unpushed on purpose; holds a private report).
-- Route tests are thin (audit of 2026-10-18: 7 of 10 test bodies in `test_auth.py` were `pass`); not rechecked since.
+- `bash scripts/check.sh frontend` runs `npm ci` whenever the lockfile is newer than `node_modules`. In a worktree whose `node_modules` is a symlink to another checkout, that rewrites the other checkout's packages: run lint, typecheck, test and build by hand there.
 - Every merge to `main` deploys the frontend to production. For live voting over the socket the frontend and backend must both be on the new commit.
 
 ## Verify
