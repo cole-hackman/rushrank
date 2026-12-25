@@ -12,10 +12,6 @@ class UserRole(str, Enum):
     MEMBER = "member" 
     OBSERVER = "observer"
 
-class ChapterCreate(BaseModel):
-    name: str
-    domain_allowlist: Optional[List[str]] = []
-
 class Chapter(BaseModel):
     id: str
     name: str
