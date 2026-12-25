@@ -1304,13 +1304,21 @@ async def bulk_archive_pnms(
     # Verify all PNMs belong to chapters the user has admin access to: one
     # lookup for the whole list, then one admin check per chapter. Checked in
     # the order sent, so the first bad id decides the error as before.
+    ids = {}
+    for pnm_id in request.pnm_ids:
+        try:
+            ids[pnm_id] = UUID(pnm_id)
+        except ValueError:
+            pass  # refused below, when its turn comes
     rows = await db.execute_query(
-        "SELECT id, chapter_id FROM pnms WHERE id = ANY($1::uuid[])", request.pnm_ids
+        "SELECT id, chapter_id FROM pnms WHERE id = ANY($1::uuid[])", list(set(ids.values()))
     )
     chapter_by_pnm = {row["id"]: str(row["chapter_id"]) for row in rows}
     chapter_ids = set()
     for pnm_id in request.pnm_ids:
-        chapter_id = chapter_by_pnm.get(UUID(pnm_id))
+        if pnm_id not in ids:
+            raise HTTPException(status_code=400, detail=f"Invalid PNM id: {pnm_id}")
+        chapter_id = chapter_by_pnm.get(ids[pnm_id])
         if chapter_id is None:
             raise HTTPException(status_code=404, detail=f"PNM {pnm_id} not found")
         if chapter_id not in chapter_ids:
@@ -1325,7 +1333,7 @@ async def bulk_archive_pnms(
     """
     
     try:
-        await db.execute_command(query, request.archived, request.pnm_ids)
+        await db.execute_command(query, request.archived, list(ids.values()))
         action = "archived" if request.archived else "unarchived"
         if not request.archived:
             for cid in chapter_ids:

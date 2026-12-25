@@ -75,8 +75,8 @@ async def test_archives_every_pnm_with_a_fixed_number_of_statements(db, seeded, 
 
     assert result.success
     assert await _archived(db, pnm_ids) == [True] * 20
-    # One lookup, one admin check, one update, one audit row. It was two
-    # statements per PNM before the update: 43 for these twenty.
+    # One lookup, one admin check, one update, one audit row. The lookup and
+    # the admin check used to run once per PNM.
     assert counting.statements <= 4
 
 
@@ -155,3 +155,33 @@ async def test_the_first_bad_id_decides_the_error(db, seeded, counting):
         )
 
     assert (first.value.status_code, second.value.status_code) == (403, 404)
+
+
+async def test_a_malformed_id_is_refused_when_its_turn_comes(db, seeded, counting):
+    mine = str(seeded["pnm_a"])
+    theirs = await _other_chapter_pnm(db)
+    missing = str(uuid.uuid4())
+    user = {"user_id": str(seeded["user"])}
+
+    async def status(pnm_ids):
+        with pytest.raises(HTTPException) as refused:
+            await routes.bulk_archive_pnms(
+                models.BulkArchiveRequest(pnm_ids=pnm_ids, archived=True), current_user=user
+            )
+        return refused.value.status_code
+
+    assert await status([mine, "not-a-uuid"]) == 400
+    assert await status([theirs, "not-a-uuid"]) == 403
+    assert await status([missing, "not-a-uuid"]) == 404
+    assert await _archived(db, [mine]) == [False]
+
+
+async def test_ids_in_any_letter_case_and_repeated_ids_are_accepted(db, seeded, counting):
+    mine = str(seeded["pnm_a"])
+
+    await routes.bulk_archive_pnms(
+        models.BulkArchiveRequest(pnm_ids=[mine.upper(), mine], archived=True),
+        current_user={"user_id": str(seeded["user"])},
+    )
+
+    assert await _archived(db, [mine]) == [True]
