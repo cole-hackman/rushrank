@@ -1,5 +1,5 @@
 export const metadata = {
-  title: 'RushRank — Sign in',
+  title: 'Sign in',
   description: 'Sign in to RushRank',
 }
 
