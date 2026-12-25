@@ -12,6 +12,7 @@ import asyncpg
 import html
 from urllib.parse import quote
 import os
+from uuid import UUID
 from datetime import datetime, timezone
 
 from .auth import get_current_user, get_optional_user
@@ -1300,14 +1301,21 @@ async def bulk_archive_pnms(
     
     db = get_db()
     
-    # Verify all PNMs belong to chapters the user has admin access to
+    # Verify all PNMs belong to chapters the user has admin access to: one
+    # lookup for the whole list, then one admin check per chapter. Checked in
+    # the order sent, so the first bad id decides the error as before.
+    rows = await db.execute_query(
+        "SELECT id, chapter_id FROM pnms WHERE id = ANY($1::uuid[])", request.pnm_ids
+    )
+    chapter_by_pnm = {row["id"]: str(row["chapter_id"]) for row in rows}
     chapter_ids = set()
     for pnm_id in request.pnm_ids:
-        pnm = await pnm_service.get_pnm(pnm_id)
-        if not pnm:
+        chapter_id = chapter_by_pnm.get(UUID(pnm_id))
+        if chapter_id is None:
             raise HTTPException(status_code=404, detail=f"PNM {pnm_id} not found")
-        await chapter_service.verify_admin_access(current_user["user_id"], pnm.chapter_id)
-        chapter_ids.add(pnm.chapter_id)
+        if chapter_id not in chapter_ids:
+            await chapter_service.verify_admin_access(current_user["user_id"], chapter_id)
+            chapter_ids.add(chapter_id)
     
     # Update all PNMs
     query = """
