@@ -10,6 +10,8 @@ Modern IG Card Layout:
 """
 from __future__ import annotations
 
+import asyncio
+import threading
 from io import BytesIO
 from typing import List, Optional, Tuple
 
@@ -127,22 +129,33 @@ def _fit_text_to_width(draw: ImageDraw.ImageDraw, text: str, font: ImageFont.Fre
     return "…", current_font
 
 
+# Rendering a card is CPU work measured in hundreds of milliseconds. It runs in
+# a worker thread so the event loop keeps serving votes and sockets, and one at
+# a time so a bulk export cannot take every core or hold many decoded photos.
+_render_lock = threading.Lock()
+
+
+def _decode_photo(data: bytes) -> Image.Image:
+    """Decode photo bytes and apply EXIF orientation fix."""
+    img = Image.open(BytesIO(data))
+
+    # Fix iPhone/camera rotation by applying EXIF orientation
+    # This handles images that were taken in portrait mode but stored rotated
+    try:
+        img = ImageOps.exif_transpose(img)
+    except Exception:
+        pass  # Ignore if no EXIF data or transpose fails
+
+    return img.convert("RGB")
+
+
 async def _load_remote_image(url: str) -> Optional[Image.Image]:
     """Load an image from a remote URL and apply EXIF orientation fix."""
     try:
         async with httpx.AsyncClient(timeout=15) as client:
             resp = await client.get(url)
             resp.raise_for_status()
-            img = Image.open(BytesIO(resp.content))
-            
-            # Fix iPhone/camera rotation by applying EXIF orientation
-            # This handles images that were taken in portrait mode but stored rotated
-            try:
-                img = ImageOps.exif_transpose(img)
-            except Exception:
-                pass  # Ignore if no EXIF data or transpose fails
-            
-            return img.convert("RGB")
+        return await asyncio.to_thread(_decode_photo, resp.content)
     except Exception:
         return None
 
@@ -233,23 +246,6 @@ def _draw_chip(img: Image.Image, draw: ImageDraw.ImageDraw, text: str,
     return chip_w, chip_h
 
 
-def _truncate_text(draw: ImageDraw.ImageDraw, text: str, font: ImageFont.FreeTypeFont, 
-                   max_width: int) -> str:
-    """Truncate text with ellipsis if it exceeds max_width."""
-    bbox = draw.textbbox((0, 0), text, font=font)
-    if bbox[2] - bbox[0] <= max_width:
-        return text
-    
-    while len(text) > 1:
-        text = text[:-1]
-        test_text = text.rstrip() + "…"
-        bbox = draw.textbbox((0, 0), test_text, font=font)
-        if bbox[2] - bbox[0] <= max_width:
-            return test_text
-    
-    return "…"
-
-
 async def compose_pnm_card(
     name: str,
     hometown: Optional[str],
@@ -257,6 +253,25 @@ async def compose_pnm_card(
     year: Optional[str],
     fun_fact: Optional[str],
     photo_url: Optional[str],
+    tags: Optional[List[str]] = None,
+    brand_text: str = "RushRank",
+) -> bytes:
+    """Generate a 4:5 ratio PNM card image. See `_render_pnm_card` for the layout."""
+    photo: Optional[Image.Image] = None
+    if photo_url:
+        photo = await _load_remote_image(photo_url)
+    return await asyncio.to_thread(
+        _render_pnm_card, name, hometown, major, year, fun_fact, photo, tags, brand_text
+    )
+
+
+def _render_pnm_card(
+    name: str,
+    hometown: Optional[str],
+    major: Optional[str],
+    year: Optional[str],
+    fun_fact: Optional[str],
+    photo: Optional[Image.Image],
     tags: Optional[List[str]] = None,
     brand_text: str = "RushRank",
 ) -> bytes:
@@ -274,13 +289,29 @@ async def compose_pnm_card(
         major: Major (optional)
         year: Year (optional)
         fun_fact: Fun fact text (optional)
-        photo_url: URL to PNM photo (optional)
+        photo: Decoded PNM photo (optional)
         tags: List of tag labels (optional, not displayed in this layout)
         brand_text: Brand text for watermark (default: "RushApp")
     
     Returns:
         PNG image bytes
     """
+    with _render_lock:
+        return _render_pnm_card_locked(
+            name, hometown, major, year, fun_fact, photo, tags, brand_text
+        )
+
+
+def _render_pnm_card_locked(
+    name: str,
+    hometown: Optional[str],
+    major: Optional[str],
+    year: Optional[str],
+    fun_fact: Optional[str],
+    photo: Optional[Image.Image],
+    tags: Optional[List[str]],
+    brand_text: str,
+) -> bytes:
     # Load fonts
     name_font, chip_font, fun_fact_font, brand_font = _load_fonts()
     
@@ -290,24 +321,22 @@ async def compose_pnm_card(
     # =========================================================================
     # 1) BACKGROUND - Load photo or create fallback
     # =========================================================================
-    photo: Optional[Image.Image] = None
-    if photo_url:
-        photo = await _load_remote_image(photo_url)
-    
     if photo is not None:
         # Cover crop to fill entire canvas (top-center to preserve faces)
         photo_cropped = _cover_crop(photo, W, H)
         canvas.paste(photo_cropped, (0, 0))
     else:
         # Fallback: tasteful dark gradient background with initials
+        # One column of the gradient, stretched across the width.
+        column = Image.new("RGBA", (1, H))
         for y_pos in range(H):
             ratio = y_pos / H
             # Slate gradient (dark blue-gray tones)
             r = int(30 + (45 - 30) * ratio)
             g = int(35 + (50 - 35) * ratio)
             b = int(45 + (60 - 45) * ratio)
-            for x_pos in range(W):
-                canvas.putpixel((x_pos, y_pos), (r, g, b, 255))
+            column.putpixel((0, y_pos), (r, g, b, 255))
+        canvas.paste(column.resize((W, H), Image.NEAREST), (0, 0))
         
         # Draw large initials in center
         initials = "".join(word[0].upper() for word in name.split()[:2]) if name else "?"
@@ -436,5 +465,7 @@ async def compose_pnm_card(
         canvas = rgb_canvas
     
     out = BytesIO()
-    canvas.save(out, format="PNG", optimize=True)
+    # optimize=True tried every zlib strategy at the highest level and took
+    # about ten times as long for a file around a fifth smaller. Same pixels.
+    canvas.save(out, format="PNG", compress_level=6)
     return out.getvalue()
