@@ -1,4 +1,4 @@
--- 0020_self_check_in.sql
+-- 0022_self_check_in.sql
 --
 -- A PNM can check himself in by scanning the event's QR code. Those rows are
 -- recorded with their own method, so the attendance list can tell a brother's
