@@ -11,7 +11,8 @@ Modern IG Card Layout:
 from __future__ import annotations
 
 import asyncio
-import threading
+from concurrent.futures import ThreadPoolExecutor
+from functools import partial
 from io import BytesIO
 from typing import List, Optional, Tuple
 
@@ -129,33 +130,37 @@ def _fit_text_to_width(draw: ImageDraw.ImageDraw, text: str, font: ImageFont.Fre
     return "…", current_font
 
 
-# Rendering a card is CPU work measured in hundreds of milliseconds. It runs in
-# a worker thread so the event loop keeps serving votes and sockets, and one at
-# a time so a bulk export cannot take every core or hold many decoded photos.
-_render_lock = threading.Lock()
+# Rendering a card is CPU work measured in hundreds of milliseconds, and a
+# decoded phone photo is tens of megabytes. Both happen on this one worker
+# thread: the event loop keeps serving votes and sockets, and however many
+# cards are asked for at once, only one photo is decoded at a time.
+_render_executor = ThreadPoolExecutor(max_workers=1, thread_name_prefix="card-render")
 
 
-def _decode_photo(data: bytes) -> Image.Image:
-    """Decode photo bytes and apply EXIF orientation fix."""
-    img = Image.open(BytesIO(data))
-
-    # Fix iPhone/camera rotation by applying EXIF orientation
-    # This handles images that were taken in portrait mode but stored rotated
+def _decode_photo(data: bytes) -> Optional[Image.Image]:
+    """Decode photo bytes and apply EXIF orientation fix. None if unreadable."""
     try:
-        img = ImageOps.exif_transpose(img)
+        img = Image.open(BytesIO(data))
+
+        # Fix iPhone/camera rotation by applying EXIF orientation
+        # This handles images that were taken in portrait mode but stored rotated
+        try:
+            img = ImageOps.exif_transpose(img)
+        except Exception:
+            pass  # Ignore if no EXIF data or transpose fails
+
+        return img.convert("RGB")
     except Exception:
-        pass  # Ignore if no EXIF data or transpose fails
-
-    return img.convert("RGB")
+        return None
 
 
-async def _load_remote_image(url: str) -> Optional[Image.Image]:
-    """Load an image from a remote URL and apply EXIF orientation fix."""
+async def _fetch_photo_bytes(url: str) -> Optional[bytes]:
+    """Download a photo. None if it cannot be fetched."""
     try:
         async with httpx.AsyncClient(timeout=15) as client:
             resp = await client.get(url)
             resp.raise_for_status()
-        return await asyncio.to_thread(_decode_photo, resp.content)
+            return resp.content
     except Exception:
         return None
 
@@ -257,11 +262,10 @@ async def compose_pnm_card(
     brand_text: str = "RushRank",
 ) -> bytes:
     """Generate a 4:5 ratio PNM card image. See `_render_pnm_card` for the layout."""
-    photo: Optional[Image.Image] = None
-    if photo_url:
-        photo = await _load_remote_image(photo_url)
-    return await asyncio.to_thread(
-        _render_pnm_card, name, hometown, major, year, fun_fact, photo, tags, brand_text
+    photo_bytes = await _fetch_photo_bytes(photo_url) if photo_url else None
+    return await asyncio.get_running_loop().run_in_executor(
+        _render_executor,
+        partial(_render_pnm_card, name, hometown, major, year, fun_fact, photo_bytes, tags, brand_text),
     )
 
 
@@ -271,7 +275,7 @@ def _render_pnm_card(
     major: Optional[str],
     year: Optional[str],
     fun_fact: Optional[str],
-    photo: Optional[Image.Image],
+    photo_bytes: Optional[bytes],
     tags: Optional[List[str]] = None,
     brand_text: str = "RushRank",
 ) -> bytes:
@@ -289,29 +293,13 @@ def _render_pnm_card(
         major: Major (optional)
         year: Year (optional)
         fun_fact: Fun fact text (optional)
-        photo: Decoded PNM photo (optional)
+        photo_bytes: The PNM photo as downloaded (optional)
         tags: List of tag labels (optional, not displayed in this layout)
         brand_text: Brand text for watermark (default: "RushApp")
     
     Returns:
         PNG image bytes
     """
-    with _render_lock:
-        return _render_pnm_card_locked(
-            name, hometown, major, year, fun_fact, photo, tags, brand_text
-        )
-
-
-def _render_pnm_card_locked(
-    name: str,
-    hometown: Optional[str],
-    major: Optional[str],
-    year: Optional[str],
-    fun_fact: Optional[str],
-    photo: Optional[Image.Image],
-    tags: Optional[List[str]],
-    brand_text: str,
-) -> bytes:
     # Load fonts
     name_font, chip_font, fun_fact_font, brand_font = _load_fonts()
     
@@ -321,6 +309,8 @@ def _render_pnm_card_locked(
     # =========================================================================
     # 1) BACKGROUND - Load photo or create fallback
     # =========================================================================
+    photo = _decode_photo(photo_bytes) if photo_bytes else None
+
     if photo is not None:
         # Cover crop to fill entire canvas (top-center to preserve faces)
         photo_cropped = _cover_crop(photo, W, H)
