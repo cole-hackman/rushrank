@@ -2,19 +2,19 @@
 
 Read this first. Rewritten each session by /handoff, never appended to.
 
-## Now (2026-12-21)
+## Now (2026-12-24)
 
 RushRank (fraternity rush voting; Next.js `frontend/`, FastAPI `python_server/`, Supabase Postgres; Vercel + Render). Real pilot chapter data is in production and this repository is public.
 
-`main` history was rewritten on 2026-12-21. PRs #28 to #31 are merged, including `0019_enable_rls_public_tables.sql` and `0020_fix_memberships_policy_recursion.sql`; #29 and #30 say both are applied to production. The production database password was rotated on 2026-12-21.
+#23 and #24 (the security stack), #34 (verify skill and `scripts/local_stack.py`), #35, #36 (fonts), #38 (README) and #39 (docs answers) are merged. `0019` and `0020` are applied to production; `0021_rls_deny_all.sql` is merged and NOT applied.
 
-Open PRs, all awaiting Cole: #23 `fix/public-site-url` into `main`, then a stack, each into the one before it: #24 `fix/security-hardening`, #25 `feat/no-decision-fixes`, #26 `feat/live-session`, #27 `feat/reminders-self-checkin`. Merge in that order.
+Open, awaiting Cole: #37 `fix/export-note-author` (backend), and #25, #26, #27, which are stacked. `0020_self_check_in.sql` in #27 needs the next free number.
 
 ## Next
 
-1. `0019_rls_deny_all.sql` (#24) is renumbered to `0021_rls_deny_all.sql` (2026-12-24). It is NOT applied to production: `0019`/`0020` on `main` already enable row-level security there, and `0021` adds the grant revocation on top. `0020_self_check_in.sql` in #27 still needs the next free number.
-2. Cole reviews and merges the #23 to #27 stack, then confirms the Render backend is up (see Landmines).
-3. #24 also adds `.claude/settings.json`: keep the union of its deny rules and the ones on `main`.
+1. Cole reviews and merges #37.
+2. Fix `scripts/local_stack.py`: on `main` its seed step stops because `e2e/guard.py` rejects a database URL with the host in the query string. Connecting over 127.0.0.1 passes the guard.
+3. Cole decides on #25 to #27.
 
 ## Decisions
 
@@ -32,7 +32,7 @@ Recorded in `CLAUDE.md` before 2026-11-12 and copied here word for word; no date
 - `DEPLOYMENT.md:68` and `:71` name `rushrank-frontend.vercel.app`, which returned 404 on 2026-11-12; the live site is `https://rushrank.vercel.app`.
 - Untracked and local-only, never push to this public repo: `.audit/`, `CAPACITY_PLAYBOOK.md`, and local branch `wip/marketing-and-server-updates-2026-08-08` (unpushed on purpose; holds a private report).
 - Route tests are thin (audit of 2026-10-18: 7 of 10 test bodies in `test_auth.py` were `pass`); not rechecked since.
-- Merging the #23 to #27 stack deploys to production (Vercel and Render). The frontend and backend must both be on the new commit for live voting over the socket.
+- Every merge to `main` deploys the frontend to production. For live voting over the socket the frontend and backend must both be on the new commit.
 
 ## Verify
 
