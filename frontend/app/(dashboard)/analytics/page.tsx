@@ -143,7 +143,6 @@ export default function AnalyticsPage() {
       if (cid) {
         await Promise.all([
           loadStats(cid),
-          loadRounds(cid),
           loadEvents(cid),
         ]);
       }
@@ -163,6 +162,8 @@ export default function AnalyticsPage() {
         api<Round[]>(`/rounds?chapter_id=${cid}`).catch(() => []),
         api<any[]>(`/pnms?chapter_id=${cid}`).catch(() => []),
       ]);
+      // The same list feeds the round tiles below and the results tab.
+      setRounds(roundsData);
 
       // Real vote count, from one aggregate request. This used to request
       // every round's full results and add up the number of result rows, which
@@ -208,33 +209,14 @@ export default function AnalyticsPage() {
     }
   };
 
-  const loadRounds = async (cid: string) => {
-    try {
-      const data = await api<Round[]>(`/rounds?chapter_id=${cid}`);
-      setRounds(data);
-    } catch (e: any) {
-      console.error("Failed to load rounds:", e);
-    }
-  };
-
   const loadEvents = async (cid: string) => {
     try {
-      const data = await api<Event[]>(`/events?chapter_id=${cid}`);
-      // Fetch attendance for each event
-      const eventsWithAttendance = await Promise.all(
-        data.map(async (event) => {
-          try {
-            const attendance = await api<any[]>(`/events/${event.id}/attendance`).catch(() => []);
-            return {
-              ...event,
-              attendeeCount: attendance.length,
-            };
-          } catch {
-            return { ...event, attendeeCount: 0 };
-          }
-        })
+      // The events list already carries each event's attendee count, so there
+      // is no need to download every event's attendance to count it.
+      const data = await api<Array<Event & { attendee_count?: number | null }>>(
+        `/events?chapter_id=${cid}`,
       );
-      setEvents(eventsWithAttendance);
+      setEvents(data.map((event) => ({ ...event, attendeeCount: event.attendee_count ?? 0 })));
     } catch (e: any) {
       console.error("Failed to load events:", e);
     }
