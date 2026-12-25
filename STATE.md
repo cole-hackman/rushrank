@@ -6,7 +6,7 @@ Read this first. Rewritten each session by /handoff, never appended to.
 
 RushRank (fraternity rush voting; Next.js `frontend/`, FastAPI `python_server/`, Supabase Postgres; Vercel + Render). Real pilot chapter data is in production and this repository is public.
 
-Seven PRs are open, all awaiting Cole. Four are from the 2026-12-25 cleanup pass, each with green `backend` and `frontend` checks and independent of the others (they merge in any order, and cleanly with #25 to #27): #41 dead code and unused dependencies, #42 performance (touches every database call through the pool, so review it as such), #43 tests (removes three test files that asserted nothing, adds real auth and vote tests), #44 SEO metadata (touches `app/login/` markup). The other three are #25, #26 and #27, which are stacked; the migration in #27 needs the next free number.
+Seven PRs are open, all awaiting Cole. Four are from the 2026-12-25 cleanup pass, each with green `backend` and `frontend` checks and independent of the others (they merge in any order, and cleanly with #25 to #27): #41 dead code and unused dependencies, #42 performance (touches every database call through the pool, so review it as such), #43 tests (removes three test files that tested no app code, adds real auth and vote tests), #44 SEO metadata (touches `app/login/` markup). The other three are #25, #26 and #27, which are stacked; the migration in #27 is already renumbered to `0022`, the next free number.
 
 `0019` and `0020` are applied to production. `0021_rls_deny_all.sql` is merged; whether it is applied was last checked on 2026-12-24 (it was not) and not rechecked since.
 
@@ -27,7 +27,7 @@ Recorded in `CLAUDE.md` before 2026-11-12 and copied here word for word; no date
 
 ## Landmines
 
-- Local branches ending `-old-history`, and any branch or checkout cut before the history rewrites of 2026-12-21 and 2026-12-25, must not be pushed or merged. Work from a fresh worktree of `origin/main`.
+- Local branches ending `-old-history`, and any branch or checkout cut before the history rewrites of 2026-12-21 and 2026-12-25, must not be pushed or merged. Work from a fresh worktree of `origin/main`. (#25 to #27 were rewritten too and are on the new history.)
 - Production backend sleeps when idle: a cold request to `/health/db` took 20 to 40 s on 2026-12-25. The `Warm Backend` workflow is `disabled_manually` (checked 2026-12-25).
 - Untracked and local-only, never push to this public repo: `.audit/`, `CAPACITY_PLAYBOOK.md`, and local branch `wip/marketing-and-server-updates-2026-08-08` (unpushed on purpose; holds a private report).
 - `bash scripts/check.sh frontend` runs `npm ci` whenever the lockfile is newer than `node_modules`. In a worktree whose `node_modules` is a symlink to another checkout, that rewrites the other checkout's packages: run lint, typecheck, test and build by hand there.
