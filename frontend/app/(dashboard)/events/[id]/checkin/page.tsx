@@ -14,21 +14,11 @@ import { api, getChapterId } from "@/lib/api";
 import { useToast } from "@/components/ToastProvider";
 import { Button } from "@/ui/components/Button";
 import { TextField } from "@/ui/components/TextField";
-import dynamic from "next/dynamic";
+import { LazyQrScanner as QrScanner } from "@/components/events/LazyQrScanner";
 import { Avatar } from "@/ui/components/Avatar";
 import { Badge } from "@/ui/components/Badge";
 import { Search, QrCode, ArrowLeft, Users, CheckCircle2 } from "lucide-react";
 import { cn } from "@/lib/utils";
-
-// The scanner brings a QR decoding library with it. Load it when the scanner
-// is first opened instead of with the page.
-const QrScanner = dynamic(
-  () => import("@/components/events/QrScanner").then((m) => m.QrScanner),
-  {
-    ssr: false,
-    loading: () => <p className="py-6 text-center text-sm text-beta-gray">Loading scanner…</p>,
-  },
-);
 
 type Event = {
   id: string;

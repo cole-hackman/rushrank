@@ -1,24 +1,14 @@
 "use client";
 import { useEffect, useState } from "react";
-import dynamic from "next/dynamic";
 import { useRouter } from "next/navigation";
 import { api } from "@/lib/api";
 import { useToast } from "@/components/ToastProvider";
 import { Button } from "@/ui/components/Button";
+import { LazyQrScanner as QrScanner } from "@/components/events/LazyQrScanner";
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/ui/tabs";
 import { Avatar } from "@/ui/components/Avatar";
 import { ArrowLeft, Search, CheckCircle2, Users } from "lucide-react";
 import { cn } from "@/lib/utils";
-
-// The scanner brings a QR decoding library with it. Load it when the scanner
-// is first opened instead of with the page.
-const QrScanner = dynamic(
-  () => import("@/components/events/QrScanner").then((m) => m.QrScanner),
-  {
-    ssr: false,
-    loading: () => <p className="py-6 text-center text-sm text-beta-gray">Loading scanner…</p>,
-  },
-);
 
 interface CheckInViewProps {
   onBack: () => void;
