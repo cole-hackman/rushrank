@@ -1484,9 +1484,10 @@ class PNMService:
                 (SELECT COUNT(*) FROM votes v WHERE v.pnm_id = p.id AND v.value = 'YES')   AS up_count,
                 (SELECT COUNT(*) FROM votes v WHERE v.pnm_id = p.id AND v.value = 'NO') AS down_count,
                 (SELECT COUNT(*) FROM votes v WHERE v.pnm_id = p.id AND v.favorite = true) AS star_count,
-                (SELECT n.body FROM pnm_notes n WHERE n.pnm_id = p.id ORDER BY n.created_at DESC LIMIT 1) AS latest_note_body,
-                (SELECT u.email FROM pnm_notes n LEFT JOIN users u ON u.id = n.author_user_id
-                   WHERE n.pnm_id = p.id ORDER BY n.created_at DESC LIMIT 1) AS latest_note_author
+                (SELECT n.body FROM pnm_notes n WHERE n.pnm_id = p.id ORDER BY n.created_at DESC, n.id LIMIT 1) AS latest_note_body,
+                (SELECT CASE WHEN n.anonymous THEN 'Anonymous' ELSE u.email END
+                   FROM pnm_notes n LEFT JOIN users u ON u.id = n.author_user_id
+                   WHERE n.pnm_id = p.id ORDER BY n.created_at DESC, n.id LIMIT 1) AS latest_note_author
               FROM bid_list_entries e
               JOIN pnms p ON p.id = e.pnm_id
               WHERE e.bid_list_id = $1 AND p.chapter_id = $2
@@ -1508,9 +1509,10 @@ class PNMService:
                 (SELECT COUNT(*) FROM votes v WHERE v.pnm_id = p.id AND v.value = 'YES')   AS up_count,
                 (SELECT COUNT(*) FROM votes v WHERE v.pnm_id = p.id AND v.value = 'NO') AS down_count,
                 (SELECT COUNT(*) FROM votes v WHERE v.pnm_id = p.id AND v.favorite = true) AS star_count,
-                (SELECT n.body FROM pnm_notes n WHERE n.pnm_id = p.id ORDER BY n.created_at DESC LIMIT 1) AS latest_note_body,
-                (SELECT u.email FROM pnm_notes n LEFT JOIN users u ON u.id = n.author_user_id
-                   WHERE n.pnm_id = p.id ORDER BY n.created_at DESC LIMIT 1) AS latest_note_author
+                (SELECT n.body FROM pnm_notes n WHERE n.pnm_id = p.id ORDER BY n.created_at DESC, n.id LIMIT 1) AS latest_note_body,
+                (SELECT CASE WHEN n.anonymous THEN 'Anonymous' ELSE u.email END
+                   FROM pnm_notes n LEFT JOIN users u ON u.id = n.author_user_id
+                   WHERE n.pnm_id = p.id ORDER BY n.created_at DESC, n.id LIMIT 1) AS latest_note_author
               FROM pnms p
               WHERE p.chapter_id = $1 AND COALESCE(p.archived, false) = false
             """
