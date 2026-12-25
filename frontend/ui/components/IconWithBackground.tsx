@@ -55,7 +55,7 @@ const IconWithBackgroundRoot = React.forwardRef<
       {icon ? (
         <SubframeCore.IconWrapper
           className={SubframeUtils.twClassNames(
-            "font-['Inter'] text-[10px] font-[400] leading-[12px] text-brand-800 dark:text-brand-300",
+            "font-sans text-[10px] font-[400] leading-[12px] text-brand-800 dark:text-brand-300",
             {
               "text-caption font-caption": size === "small",
               "text-body font-body": size === "medium",
