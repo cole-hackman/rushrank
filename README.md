@@ -104,8 +104,9 @@ flowchart LR
   per-session connection sets in memory. Votes land in Postgres; tallies,
   round results, and cutoffs read from there.
 - **Tenant isolation.** Every table is scoped by `chapter_id`, enforced in the
-  API layer. Postgres row-level security is not enabled in the committed
-  migrations — the policy scaffolding is there, commented out.
+  API layer. Postgres row-level security is enabled on the public tables
+  (`0019`, `0020`) for direct access with the public key; the backend connects
+  as the table owner, which bypasses it.
 
 ---
 
@@ -170,11 +171,12 @@ migrations-only and making CI apply every migration to a fresh Postgres on
 every push. The tradeoff stands, but now it has a guardrail.
 
 **Authorization in the API layer instead of Postgres RLS.** Every query
-filters on `chapter_id`; the RLS policies exist only as commented-out
-scaffolding in the migrations. What it bought: one place to reason about
-access, no policy plumbing between Supabase JWTs and the database. What it
-cost: no safety net — a single forgotten `WHERE` clause is a cross-chapter
-data leak, and only code review catches it.
+filters on `chapter_id`. Row-level security is on, but the backend connects
+as the table owner and bypasses it, so it does not restrict the API. What
+that bought: one place to reason about access, no policy plumbing between
+Supabase JWTs and the database. What it cost: no database safety net behind
+the API — a missing `chapter_id` filter has to be caught by tests and code
+review.
 
 ---
 
@@ -185,13 +187,13 @@ data leak, and only code review catches it.
   connection — cast votes are safe in Postgres and clients reconnect, but
   the room notices. A second backend instance would split the state; the
   deployment is single-instance by design.
-- Rate limits are keyed per IP, and a chapter votes from one venue's Wi-Fi.
-  Forty phones behind one NAT share the vote endpoint's default budget of 30
-  requests per minute. The limits are env-tunable, but the default would
-  throttle a big room mid-session.
-- The backend rides Render's cheap tier; a GitHub Action pings `/health`
-  every 10 minutes to fight cold starts. That's the extent of ops — no
-  metrics, no alerting, no error tracker.
+- Rate limits are counted per signed-in user, so a room on one venue's Wi-Fi
+  does not share a budget; votes default to 60 a minute each. Public routes
+  that need no sign-in are counted per IP address. The limits are env-tunable.
+- The backend rides Render's cheap tier, so the first request after an idle
+  spell can be slow. A keep-warm GitHub Action is in the repo but currently
+  switched off. Both services can report errors to Sentry, which stays off
+  unless a DSN is set; there are no metrics or alerting.
 - Most unit tests mock the database. The schema-drift class of bug is caught
   by CI's migration-apply step and integration tests, not the unit suite.
 - Voting is attributable, not secret-ballot. An anonymous mode doesn't exist
