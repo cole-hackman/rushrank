@@ -16,7 +16,9 @@ export function MarketingHeader() {
   // The backend sleeps when idle. Start waking it while the visitor reads, so
   // the demo and the sign-up form do not open onto a minute-long wait.
   useEffect(() => {
-    void waitForBackend(`${API_BASE}/health`, 60000);
+    const leaving = new AbortController();
+    void waitForBackend(`${API_BASE}/health`, 60000, undefined, leaving.signal);
+    return () => leaving.abort();
   }, []);
 
   return (

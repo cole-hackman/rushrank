@@ -39,4 +39,17 @@ describe("waitForBackend", () => {
     expect(await waitForBackend("http://api/health", 9000, f.io)).toBe(false);
     expect(f.calls()).toBe(3);
   });
+
+  it("stops asking once the caller has gone away", async () => {
+    const f = fakeIo(["throw"]);
+    const leaving = new AbortController();
+    const sleep = f.io.sleep;
+    f.io.sleep = async (ms: number) => {
+      leaving.abort();
+      await sleep(ms);
+    };
+
+    expect(await waitForBackend("http://api/health", 60000, f.io, leaving.signal)).toBe(false);
+    expect(f.calls()).toBe(1);
+  });
 });

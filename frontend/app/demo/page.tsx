@@ -26,16 +26,21 @@ type State = "starting" | "unavailable" | "failed";
 export default function DemoPage() {
   const router = useRouter();
   const [state, setState] = useState<State>("starting");
+  // Shown once the wait is long enough to need explaining.
+  const [waking, setWaking] = useState(false);
 
   useEffect(() => {
     let cancelled = false;
+    const leaving = new AbortController();
+    const slow = setTimeout(() => setWaking(true), 5000);
 
     (async () => {
       try {
         // The sign-in below is a write, so it gets one 20 second attempt. A
         // sleeping backend takes longer than that to boot: wait for it first.
-        await waitForBackend(`${API_BASE}/health`);
+        const awake = await waitForBackend(`${API_BASE}/health`, 60000, undefined, leaving.signal);
         if (cancelled) return;
+        if (!awake) throw new Error("The server did not answer");
         const session = await startDemoSession();
 
         if (!supabase) throw new Error("Supabase is not configured");
@@ -58,6 +63,8 @@ export default function DemoPage() {
 
     return () => {
       cancelled = true;
+      leaving.abort();
+      clearTimeout(slow);
     };
   }, [router]);
 
@@ -71,6 +78,11 @@ export default function DemoPage() {
             You&apos;ll land in a chapter that has already been through rush — full roster, two
             completed rounds, and a finished bid list.
           </p>
+          {waking && (
+            <p className="max-w-sm text-sm text-muted-foreground" role="status">
+              The server is waking up. The first load after a quiet spell can take up to a minute.
+            </p>
+          )}
         </>
       )}
 

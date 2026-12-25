@@ -7,7 +7,7 @@ const BOOT_PAUSE_MS = 3000;
  * The backend sleeps when idle and can take most of a minute to boot. Asking
  * early starts that boot, and awaiting the result lets a caller hold back a
  * write, which is never retried, until the server is up. Resolves false when
- * nothing answered within `maxWaitMs`.
+ * nothing answered within `maxWaitMs` or the caller cancelled.
  */
 export async function waitForBackend(
   healthUrl: string,
@@ -21,11 +21,14 @@ export async function waitForBackend(
     now: () => Date.now(),
     sleep: (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
   },
+  /** Stops the waiting early, for a caller that has gone away. */
+  cancel?: AbortSignal,
 ): Promise<boolean> {
   const deadline = io.now() + maxWaitMs;
-  while (io.now() < deadline) {
+  while (io.now() < deadline && !cancel?.aborted) {
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), Math.max(1000, deadline - io.now()));
+    cancel?.addEventListener("abort", () => controller.abort(), { once: true });
     try {
       const res = await io.fetch(healthUrl, { cache: "no-store", signal: controller.signal });
       if (res.ok) return true;
@@ -34,6 +37,7 @@ export async function waitForBackend(
     } finally {
       clearTimeout(timer);
     }
+    if (cancel?.aborted) return false;
     await io.sleep(BOOT_PAUSE_MS);
   }
   return false;
