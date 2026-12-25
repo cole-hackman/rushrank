@@ -207,13 +207,15 @@ const config = {
         ],
       },
       fontFamily: {
-        caption: '"Work Sans"',
-        "caption-bold": '"Work Sans"',
-        body: '"Work Sans"',
-        "body-bold": '"Work Sans"',
-        "heading-3": '"Work Sans"',
-        "heading-2": '"Work Sans"',
-        "heading-1": '"Work Sans"',
+        // next/font registers Work Sans under a generated name, so these point
+        // at its variable. A literal "Work Sans" falls through to Times.
+        caption: ["var(--font-sans)", ...fontFamily.sans],
+        "caption-bold": ["var(--font-sans)", ...fontFamily.sans],
+        body: ["var(--font-sans)", ...fontFamily.sans],
+        "body-bold": ["var(--font-sans)", ...fontFamily.sans],
+        "heading-3": ["var(--font-sans)", ...fontFamily.sans],
+        "heading-2": ["var(--font-sans)", ...fontFamily.sans],
+        "heading-1": ["var(--font-sans)", ...fontFamily.sans],
         "monospace-body": "monospace",
         sans: ["var(--font-sans)", "Work Sans", "Inter", ...fontFamily.sans],
         // Used by the marketing headings. Without this, `font-serif`
