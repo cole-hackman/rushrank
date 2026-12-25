@@ -22,15 +22,19 @@ def wired(db_manager, monkeypatch):
     for module in (routes, services, audit):
         monkeypatch.setattr(module, "get_db", lambda: db_manager)
     monkeypatch.setattr(routes.limiter, "enabled", False)
-
-    async def no_broadcast(*args, **kwargs):
-        return None
-
-    # No sockets are connected in a test; keep the manager out of it.
-    for name in dir(routes.ws_manager):
-        if name.startswith("broadcast"):
-            monkeypatch.setattr(routes.ws_manager, name, no_broadcast)
     return db_manager
+
+
+@pytest.fixture
+def sent(monkeypatch):
+    """Every message the route sends to a session's sockets."""
+    messages = []
+
+    async def record(session_id, message):
+        messages.append((session_id, message))
+
+    monkeypatch.setattr(routes.ws_manager, "broadcast_to_session", record)
+    return messages
 
 
 def _request() -> Request:
@@ -54,11 +58,13 @@ async def _votes(db, seeded):
 
 
 async def _session(db, seeded, locked: bool, ended: bool = False):
+    session = uuid.uuid4()
     await db.execute(
         """INSERT INTO sessions (id, round_id, join_code, locked, started_at, ended_at)
            VALUES ($1, $2, 'LOCK01', $3, NOW(), CASE WHEN $4 THEN NOW() END)""",
-        uuid.uuid4(), seeded["round"], locked, ended,
+        session, seeded["round"], locked, ended,
     )
+    return session
 
 
 async def test_a_locked_session_accepts_no_votes(seeded, wired, db):
@@ -71,16 +77,32 @@ async def test_a_locked_session_accepts_no_votes(seeded, wired, db):
     assert await _votes(db, seeded) == []
 
 
-async def test_unlocking_lets_votes_through_again(seeded, wired, db):
-    await _session(db, seeded, locked=True)
+async def test_unlocking_lets_votes_through_and_tells_the_room(seeded, wired, db, sent):
+    session = await _session(db, seeded, locked=True)
     await db.execute("UPDATE sessions SET locked = false WHERE round_id = $1", seeded["round"])
+
+    await _vote(seeded)
+
+    assert [row["value"] for row in await _votes(db, seeded)] == ["YES"]
+    # The chair's progress bar and the tallies move on this message.
+    [(to_session, message)] = sent
+    assert to_session == str(session)
+    assert message["type"] == "vote_cast"
+    assert message["pnm_id"] == str(seeded["pnm_a"])
+    assert message["tallies"]["yes"] == 1
+    assert message["tallies"]["votes_collected"] == 1
+
+
+async def test_a_session_that_has_ended_no_longer_locks_its_round(seeded, wired, db):
+    """Only the live session's lock counts; an old locked one must not block voting."""
+    await _session(db, seeded, locked=True, ended=True)
 
     await _vote(seeded)
 
     assert [row["value"] for row in await _votes(db, seeded)] == ["YES"]
 
 
-@pytest.mark.parametrize("status", ["ENDED", "DRAFT"])
+@pytest.mark.parametrize("status", ["ENDED", "DRAFT", "LOCKED"])
 async def test_a_round_that_is_not_active_accepts_no_votes(seeded, wired, db, status):
     await db.execute("UPDATE voting_rounds SET status = $1 WHERE id = $2", status, seeded["round"])
 

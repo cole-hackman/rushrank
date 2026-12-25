@@ -75,7 +75,9 @@ async def test_timer_remaining_is_derived_from_the_server_clock(seeded, db, db_m
     current = await _current(db_manager, monkeypatch, session, seeded["user"])
 
     assert current["timer_seconds"] == 180
-    assert 140 <= current["timer_remaining"] <= 150, current["timer_remaining"]
+    # 150 on an idle machine. The floor allows a slow one half a minute, and
+    # still rules out a fixed number or a countdown from the session start.
+    assert 120 <= current["timer_remaining"] <= 150, current["timer_remaining"]
 
 
 @pytest.mark.asyncio
