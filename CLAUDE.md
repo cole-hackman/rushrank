@@ -25,7 +25,7 @@ To see a change work, use the `verify` skill (`.claude/skills/verify/SKILL.md`):
 - The backend refuses a remote `DATABASE_URL` unless `ALLOW_REMOTE_DB=1` is set for that run (Render is exempt). WARNING: with it set, every edit and delete made through the local server changes real chapter data.
 - Install deps: `pip install -r python_server/requirements.txt` (or `uv pip install ...`)
 - Tests: `cd python_server && pytest` (config in `python_server/pytest.ini`, async mode auto)
-- Single test: `pytest tests/test_voting.py::test_name -v`
+- Single test: `pytest tests/test_token_verification.py::test_name -v`
 - API docs while running: `http://localhost:8000/docs`
 
 ### Database
