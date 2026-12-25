@@ -16,9 +16,10 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { startDemoSession } from "@/lib/api";
+import { API_BASE, startDemoSession } from "@/lib/api";
 import { supabase } from "@/lib/supabaseClient";
 import { clearCachedChapterId } from "@/lib/api";
+import { waitForBackend } from "@/lib/wake";
 
 type State = "starting" | "unavailable" | "failed";
 
@@ -31,6 +32,10 @@ export default function DemoPage() {
 
     (async () => {
       try {
+        // The sign-in below is a write, so it gets one 20 second attempt. A
+        // sleeping backend takes longer than that to boot: wait for it first.
+        await waitForBackend(`${API_BASE}/health`);
+        if (cancelled) return;
         const session = await startDemoSession();
 
         if (!supabase) throw new Error("Supabase is not configured");
