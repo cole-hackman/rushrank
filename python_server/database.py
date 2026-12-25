@@ -61,6 +61,18 @@ def check_database_target(database_url: str) -> None:
             "create, edit and delete made through this server changes real data there."
         )
 
+async def _skip_session_reset(conn: asyncpg.Connection) -> None:
+    """Pool reset hook that sends nothing to the server.
+
+    Without a hook, asyncpg runs a reset statement (release advisory locks,
+    close cursors, UNLISTEN, RESET ALL) each time a connection goes back to
+    the pool: one more round trip after every query. Nothing in this app
+    leaves session state behind, and through the transaction pooler such a
+    reset would not reach a particular session anyway. asyncpg still rolls
+    back a transaction left open before it calls this.
+    """
+
+
 async def get_db_pool() -> asyncpg.Pool:
     """Create database connection pool with retry logic"""
     database_url = os.getenv("DATABASE_URL")
@@ -91,6 +103,7 @@ async def get_db_pool() -> asyncpg.Pool:
                 command_timeout=60,
                 timeout=60,  # Increased from 30 to 60 seconds for Render/Supabase connectivity
                 statement_cache_size=0,  # Required for Supabase transaction pooler
+                reset=_skip_session_reset,
                 server_settings={
                     "application_name": "rushrank_backend",
                     "tcp_keepalives_idle": "600",
