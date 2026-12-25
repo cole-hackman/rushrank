@@ -52,13 +52,13 @@ const AvatarRoot = React.forwardRef<HTMLDivElement, AvatarRootProps>(
         {children ? (
           <span
             className={SubframeUtils.twClassNames(
-              "line-clamp-1 w-full font-['Inter'] text-[14px] font-[500] leading-[14px] text-brand-800 dark:text-brand-200 text-center absolute",
+              "line-clamp-1 w-full font-sans text-[14px] font-[500] leading-[14px] text-brand-800 dark:text-brand-200 text-center absolute",
               {
-                "font-['Inter'] text-[10px] font-[500] leading-[10px] tracking-normal":
+                "font-sans text-[10px] font-[500] leading-[10px] tracking-normal":
                   size === "x-small" || size === "small",
-                "font-['Inter'] text-[18px] font-[500] leading-[18px] tracking-normal":
+                "font-sans text-[18px] font-[500] leading-[18px] tracking-normal":
                   size === "large",
-                "font-['Inter'] text-[24px] font-[500] leading-[24px] tracking-normal":
+                "font-sans text-[24px] font-[500] leading-[24px] tracking-normal":
                   size === "x-large",
                 "text-warning-800 dark:text-warning-200": variant === "warning",
                 "text-success-800 dark:text-success-200": variant === "success",
