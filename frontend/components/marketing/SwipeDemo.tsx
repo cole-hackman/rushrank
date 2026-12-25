@@ -25,13 +25,11 @@ function Card({
   onDecide,
   isTop,
   starred,
-  priority,
 }: {
   pnm: DemoPnm;
   onDecide: (d: Decision) => void;
   isTop: boolean;
   starred: boolean;
-  priority: boolean;
 }) {
   const x = useMotionValue(0);
   const rotate = useTransform(x, [-200, 200], [-12, 12]);
@@ -62,7 +60,6 @@ function Card({
           alt={pnm.name}
           fill
           sizes="278px"
-          priority={priority}
           className="object-cover"
         />
         <motion.div
@@ -179,8 +176,6 @@ export function SwipeDemo() {
                     isTop={isTop}
                     onDecide={decide}
                     starred={starred.has(pnm.id)}
-                    // The card on top at first paint.
-                    priority={pnm.id === deck[0].id}
                   />
                 );
               })
