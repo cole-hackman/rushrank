@@ -9,7 +9,7 @@ export function SocialProof() {
           Built in a real rush
         </p>
         <div className="mt-8 flex flex-wrap items-center justify-center gap-x-12 gap-y-4 text-muted-foreground">
-          <p className="mx-auto max-w-2xl text-center font-serif text-lg leading-relaxed opacity-70">
+          <p className="mx-auto max-w-2xl text-center font-serif text-lg leading-relaxed text-fg-muted">
             RushRank was built alongside a fraternity chapter running its own recruitment, and
             any chapter can set up its own account today.
           </p>
