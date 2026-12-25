@@ -66,10 +66,10 @@ You need to copy these from your local `.env` or Supabase dashboard:
 
 ## 3. Final Connection
 
-1.  Once Vercel deploys, copy the **Deployment Domain** (e.g., `https://rushrank-frontend.vercel.app`).
+1.  Once Vercel deploys, copy the **Deployment Domain** (e.g., `https://rushrank.vercel.app`).
 2.  Go back to **Render Dashboard** -> **Environment**.
 3.  Update (or add) `ALLOWED_ORIGINS` to include your Vercel domain.
-    *   Example: `https://rushrank-frontend.vercel.app` (comma-separated if multiple).
+    *   Example: `https://rushrank.vercel.app` (comma-separated if multiple).
 4.  **Redeploy** or **Restart** the Render service if necessary (changing env vars usually triggers a restart).
 
 ## Troubleshooting
