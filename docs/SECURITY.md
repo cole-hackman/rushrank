@@ -2,7 +2,8 @@
 
 Sources: `python_server/auth.py`, `python_server/routes.py`,
 `python_server/rate_limit.py`, `supabase/migrations/`, `README.md`,
-`CLAUDE.md`, `STATE.md`. `TODO(Cole)` marks what those do not answer.
+`CLAUDE.md`, `STATE.md`. "(assumed 2026-12-24)" marks a best guess where those
+do not answer.
 
 This states what the app is meant to guarantee. It is not an audit and not a
 claim that the code meets every line today. This repository is public: do not
@@ -45,8 +46,10 @@ add descriptions of unfixed weaknesses here.
 - **Accepted risks / out of scope, and why:**
   - Votes are attributable to the voter (`README.md`).
   - One backend instance, so a deploy drops live connections (`README.md`).
-  - TODO(Cole): what else is accepted, and how long recruit data is kept and
-    who may ask for it to be deleted.
+  - Nothing else is accepted by default (assumed 2026-12-24).
+  - Recruit data is kept while the chapter uses the app, with no automatic
+    expiry. A recruit may ask for their data to be deleted, and a chapter
+    admin handles the request (assumed 2026-12-24).
 - **Changes that always need Cole:** auth and sign-in pages, voting, session
   and websocket code, migrations and row-level security, anything that runs
   SQL on production, production settings, secrets (`CLAUDE.md`, "Ship
