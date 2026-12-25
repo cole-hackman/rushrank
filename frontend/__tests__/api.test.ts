@@ -7,7 +7,7 @@ const auth = vi.hoisted(() => ({
 }));
 vi.mock("@/lib/auth", () => auth);
 
-import { api } from "@/lib/api";
+import { api, BACKEND_WAKING_EVENT } from "@/lib/api";
 
 type Reply = { status: number; body?: unknown; headers?: Record<string, string> } | Error;
 
@@ -24,6 +24,14 @@ function serve(...replies: Reply[]) {
   });
   vi.stubGlobal("fetch", fetchMock);
   return fetchMock;
+}
+
+/** What each request sent: its method and its JSON body. */
+function sentRequests(fetchMock: ReturnType<typeof serve>) {
+  return fetchMock.mock.calls.map(([, init]) => ({
+    method: init?.method,
+    body: init?.body ? JSON.parse(init.body as string) : undefined,
+  }));
 }
 
 /** Runs a call to the end, through any pause it takes before retrying. */
@@ -54,6 +62,32 @@ describe("api: a normal request", () => {
     const [url, init] = fetchMock.mock.calls[0];
     expect(url).toMatch(/\/api\/pnms\/p1$/);
     expect((init?.headers as Record<string, string>).Authorization).toBe("Bearer token-1");
+    expect(sentRequests(fetchMock)).toEqual([{ method: "GET", body: undefined }]);
+  });
+
+  it("sends a write with its method and body", async () => {
+    const fetchMock = serve({ status: 200, body: { id: "e1" } });
+
+    await settle(api("/events", { method: "POST", body: { name: "Smoker" } }));
+
+    expect(sentRequests(fetchMock)).toEqual([{ method: "POST", body: { name: "Smoker" } }]);
+  });
+
+  it("gives up on a request that never answers", async () => {
+    const fetchMock = vi.fn(
+      (_url: string, init?: RequestInit) =>
+        new Promise<Response>((_resolve, reject) => {
+          init?.signal?.addEventListener("abort", () =>
+            reject(Object.assign(new Error("aborted"), { name: "AbortError" })),
+          );
+        }),
+    );
+    vi.stubGlobal("fetch", fetchMock);
+
+    const error = (await settle(api("/events", { method: "POST", body: {} }))) as Error;
+
+    expect(error.message).toMatch(/timed out/i);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
   });
 
   it("shows the server's own sentence when a request is refused", async () => {
@@ -66,11 +100,29 @@ describe("api: a normal request", () => {
 });
 
 describe("api: a sleeping backend", () => {
-  it("retries a read once after a 503", async () => {
-    const fetchMock = serve({ status: 503 }, { status: 200, body: ["ok"] });
+  it.each([502, 503, 504])("retries a read once after a %i, after a pause", async (status) => {
+    const fetchMock = serve({ status }, { status: 200, body: ["ok"] });
 
-    expect(await settle(api("/pnms"))).toEqual(["ok"]);
+    const call = api("/pnms");
+    // A booting server answers the same again if asked straight away.
+    await vi.advanceTimersByTimeAsync(2900);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    await vi.advanceTimersByTimeAsync(200);
+
+    expect(await call).toEqual(["ok"]);
     expect(fetchMock).toHaveBeenCalledTimes(2);
+  });
+
+  it("tells the page it is waking the server", async () => {
+    const page = new EventTarget();
+    vi.stubGlobal("window", page);
+    const heard = vi.fn();
+    page.addEventListener(BACKEND_WAKING_EVENT, heard);
+    serve({ status: 503 }, { status: 200, body: [] });
+
+    await settle(api("/pnms"));
+
+    expect(heard).toHaveBeenCalledTimes(1);
   });
 
   it("retries a read once after a refused connection", async () => {
@@ -113,14 +165,31 @@ describe("api: an expired session", () => {
     expect(fetchMock).toHaveBeenCalledTimes(2);
   });
 
-  it("reports the session as expired when the refresh fails", async () => {
+  it("repeats a write exactly as it was sent", async () => {
+    const fetchMock = serve({ status: 401 }, { status: 200, body: { ok: true } });
+    const vote = { round_id: "r1", pnm_id: "p1", choice: "YES" };
+
+    await settle(api("/votes", { method: "POST", body: vote }));
+
+    expect(sentRequests(fetchMock)).toEqual([
+      { method: "POST", body: vote },
+      { method: "POST", body: vote },
+    ]);
+  });
+
+  it("reports the session as expired and signs the page out when the refresh fails", async () => {
     auth.refreshAccessToken.mockResolvedValue(false);
+    const page = new EventTarget();
+    vi.stubGlobal("window", page);
+    const signedOut = vi.fn();
+    page.addEventListener(auth.SIGNED_OUT_EVENT, signedOut);
     const fetchMock = serve({ status: 401 });
 
     const error = (await settle(api("/me"))) as Error;
 
     expect(error.message).toMatch(/session has expired/i);
     expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(signedOut).toHaveBeenCalledTimes(1);
   });
 
   it("does not loop when the repeated request is refused too", async () => {
@@ -135,13 +204,36 @@ describe("api: an expired session", () => {
 });
 
 describe("api: rate limiting", () => {
-  it("waits and repeats the request once", async () => {
+  it("waits as long as the server asks, then sends the same vote again", async () => {
     const fetchMock = serve(
-      { status: 429, headers: { "retry-after": "1" } },
+      { status: 429, headers: { "retry-after": "2" } },
+      { status: 200, body: { ok: true } },
+    );
+    const vote = { round_id: "r1", pnm_id: "p1", choice: "YES" };
+
+    const call = api("/votes", { method: "POST", body: vote });
+    await vi.advanceTimersByTimeAsync(1900);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    await vi.advanceTimersByTimeAsync(200);
+
+    expect(await call).toEqual({ ok: true });
+    // A retry that dropped the body or the method would lose the vote.
+    expect(sentRequests(fetchMock)).toEqual([
+      { method: "POST", body: vote },
+      { method: "POST", body: vote },
+    ]);
+  });
+
+  it("never waits more than five seconds, whatever the server asks", async () => {
+    const fetchMock = serve(
+      { status: 429, headers: { "retry-after": "3600" } },
       { status: 200, body: { ok: true } },
     );
 
-    expect(await settle(api("/votes", { method: "POST", body: { choice: "YES" } }))).toEqual({ ok: true });
+    const call = api("/votes", { method: "POST", body: {} });
+    await vi.advanceTimersByTimeAsync(5100);
+
+    expect(await call).toEqual({ ok: true });
     expect(fetchMock).toHaveBeenCalledTimes(2);
   });
 
