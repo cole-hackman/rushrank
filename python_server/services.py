@@ -1,6 +1,7 @@
 """
 Business logic services for RushRank
 """
+import asyncio
 import asyncpg
 from typing import List, Optional, Dict, Any
 from fastapi import HTTPException
@@ -385,6 +386,11 @@ class PNMService:
 
     async def generate_qr_code(self, pnm_id: str) -> Optional[str]:
         """Generate QR code for PNM and upload to Supabase Storage"""
+        # The storage client is synchronous. Run it in a worker thread so a
+        # sign-up does not hold up every other request while it uploads.
+        return await asyncio.to_thread(self._generate_qr_code_blocking, pnm_id)
+
+    def _generate_qr_code_blocking(self, pnm_id: str) -> Optional[str]:
         try:
             # Generate QR code with URL
             qr_url = f"{public_site_url()}/checkin?p={pnm_id}"
@@ -2825,7 +2831,10 @@ class UploadService:
         client = create_client(supabase_url, key)
         path = f"pnm/{pnm_id}/{filename}"
         try:
-            res = client.storage.from_("pnm-photos").create_signed_upload_url(path)
+            # Synchronous client: keep its network call off the event loop.
+            res = await asyncio.to_thread(
+                client.storage.from_("pnm-photos").create_signed_upload_url, path
+            )
             if not res:
                 raise HTTPException(status_code=500, detail="Failed to create signed URL")
             return {"path": path, "signed_url": res.get("signedUrl") or res.get("signed_url") or res}
@@ -2844,10 +2853,12 @@ class UploadService:
         
         try:
             # Upsert file
-            res = client.storage.from_("pnm-photos").upload(
-                path, 
-                file_bytes, 
-                file_options={"content-type": content_type, "upsert": "true"}
+            # Synchronous client: keep its network call off the event loop.
+            res = await asyncio.to_thread(
+                client.storage.from_("pnm-photos").upload,
+                path,
+                file_bytes,
+                file_options={"content-type": content_type, "upsert": "true"},
             )
             
             # Construct public URL
