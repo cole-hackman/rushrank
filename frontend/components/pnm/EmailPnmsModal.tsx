@@ -110,7 +110,7 @@ export function EmailPnmsModal({
               : !preview
                 ? "Finding email addresses…"
                 : `${preview.recipients} of the ${pnmIds.length} selected will get this.` +
-                  (preview.without_email ? ` ${preview.without_email} have no email on file.` : "")}
+                  (preview.without_email ? ` ${preview.without_email} have no usable email on file.` : "")}
           </p>
         </div>
 

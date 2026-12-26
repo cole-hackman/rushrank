@@ -18,6 +18,7 @@ from __future__ import annotations
 import asyncio
 import logging
 import os
+import re
 import smtplib
 import ssl
 from email.message import EmailMessage
@@ -25,6 +26,14 @@ from email.utils import formataddr, parseaddr
 from typing import Iterable, List, Optional, Tuple
 
 logger = logging.getLogger(__name__)
+
+
+# One plain address: no list, no display name, no quoting, no control characters.
+_SINGLE_ADDRESS = re.compile(r"[A-Za-z0-9.!#$%&'*+/=?^_`{|}~-]+@[A-Za-z0-9](?:[A-Za-z0-9.-]*[A-Za-z0-9])?")
+
+
+def is_single_address(text: str) -> bool:
+    return len(text) <= 254 and _SINGLE_ADDRESS.fullmatch(text) is not None
 
 
 def is_configured() -> bool:
@@ -90,7 +99,7 @@ async def send_individually(
     """
     if not is_configured():
         raise RuntimeError("Email is not configured")
-    messages = [_build(to, subject, body, reply_to, sender_name) for to in recipients]
+    messages = [_build(to, subject, body, reply_to, sender_name) for to in recipients if is_single_address(to)]
     if not messages:
         return 0, []
     return await asyncio.to_thread(_send_all, messages)

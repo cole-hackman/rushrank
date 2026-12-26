@@ -3141,7 +3141,10 @@ async def _event_with_code(event_id: str, code: str):
         return None
     if not row or not row["check_in_code"]:
         return None
-    if not secrets.compare_digest(str(row["check_in_code"]).upper(), (code or "").strip().upper()):
+    # As bytes: compare_digest raises on text outside ASCII.
+    if not secrets.compare_digest(
+        str(row["check_in_code"]).upper().encode(), (code or "").strip().upper().encode()
+    ):
         return None
     return row
 
@@ -3156,6 +3159,10 @@ async def get_self_check_in(
     if not event:
         raise HTTPException(status_code=404, detail="Event not found")
     await chapter_service.verify_membership(current_user["user_id"], event.chapter_id)
+    # This can write (it creates the code), and it hands out what the public
+    # check-in needs, so the read-only account does not get it.
+    if await chapter_service.get_user_role(event.chapter_id, current_user["user_id"]) == "observer":
+        raise HTTPException(status_code=403, detail="Read-only accounts cannot open self check-in")
 
     code = event.check_in_code
     if not code:
@@ -3282,15 +3289,21 @@ async def message_pnms(
     except asyncpg.exceptions.DataError:
         raise HTTPException(status_code=400, detail="pnm_ids must be PNM ids")
 
-    seen, emails = set(), []
+    seen, emails, invalid = set(), [], 0
     for r in rows:
         address = (r["email"] or "").strip()
-        if address and "@" in address and address.lower() not in seen:
+        if not address:
+            continue
+        # The public form takes any text as an email. Anything but one plain
+        # address is left out, so one record can never reach several people.
+        if not email_sender.is_single_address(address):
+            invalid += 1
+        elif address.lower() not in seen:
             seen.add(address.lower())
             emails.append(address)
     summary = {
         "recipients": len(emails),
-        "without_email": sum(1 for r in rows if not (r["email"] or "").strip()),
+        "without_email": sum(1 for r in rows if not (r["email"] or "").strip()) + invalid,
         "not_found": len(set(payload.pnm_ids)) - len(rows),
         "email_configured": email_sender.is_configured(),
     }

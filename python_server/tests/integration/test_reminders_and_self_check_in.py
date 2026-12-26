@@ -196,3 +196,55 @@ async def test_configured_server_sends_one_email_each_and_logs_it(seeded, wired,
     assert msg["From"] == "Test Chapter <rush@example.test>"
     assert "Sports night, 7pm" in msg.get_content()
     assert await db.fetchval("SELECT COUNT(*) FROM audit_log WHERE action = 'pnm.message'") == 1
+
+
+@pytest.mark.asyncio
+async def test_editing_an_event_keeps_its_check_in_code(seeded, wired, db):
+    from datetime import datetime, timezone
+
+    from python_server.models import EventCreate, EventType
+
+    event = str(seeded["event"])
+    code = (await routes.get_self_check_in(event, current_user=me(seeded)))["code"]
+    await services.EventService().update_event(event, EventCreate(
+        name="Smoker", date=datetime.now(timezone.utc), type=next(iter(EventType)), location="New place"))
+    assert (await routes.get_self_check_in(event, current_user=me(seeded)))["code"] == code
+
+
+@pytest.mark.asyncio
+async def test_a_read_only_account_cannot_create_or_see_a_code(seeded, wired, db):
+    observer = uuid.uuid4()
+    await db.execute("INSERT INTO users (id, email) VALUES ($1, 'obs@test.local')", observer)
+    await db.execute("INSERT INTO memberships (user_id, chapter_id, role) VALUES ($1, $2, 'observer')",
+                     observer, seeded["chapter"])
+    with pytest.raises(HTTPException) as exc:
+        await routes.get_self_check_in(str(seeded["event"]), current_user={"user_id": str(observer), "email": "o"})
+    assert exc.value.status_code == 403
+    assert await db.fetchval("SELECT check_in_code FROM events WHERE id = $1", seeded["event"]) is None
+
+
+@pytest.mark.asyncio
+async def test_a_code_with_odd_characters_is_just_wrong(seeded, wired, db):
+    event = str(seeded["event"])
+    await routes.get_self_check_in(event, current_user=me(seeded))
+    with pytest.raises(HTTPException) as exc:
+        await routes.public_event(request(), event, code="\u00e9\u00e9\u00e9")
+    assert exc.value.status_code == 404
+
+
+@pytest.mark.asyncio
+async def test_one_record_never_reaches_more_than_one_address(seeded, wired, db):
+    await db.execute("UPDATE pnms SET email = 'a@x.test, b@y.test' WHERE id = $1", seeded["pnm_a"])
+    await db.execute("UPDATE pnms SET email = 'bob@test.local' WHERE id = $1", seeded["pnm_b"])
+    summary = await post(seeded, pnm_ids=[str(seeded["pnm_a"]), str(seeded["pnm_b"])], dry_run=True)
+    assert summary["emails"] == ["bob@test.local"]
+    assert summary["without_email"] == 1
+
+
+@pytest.mark.parametrize("text,ok", [
+    ("alex@school.edu", True), ("alex.r+rush@mail.school.edu", True), ("o'neil@school.edu", True),
+    ("a@x.test, b@y.test", False), ("a@x.test;b@y.test", False), ("a@x.test b@y.test", False),
+    ("Alex <a@x.test>", False), ("a@x.test\nBcc: b@y.test", False), ("a@x.test\n", False), ("nope", False), ("@x.test", False),
+])
+def test_only_a_plain_address_counts(text, ok):
+    assert email_sender.is_single_address(text) is ok
