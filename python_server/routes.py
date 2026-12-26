@@ -1689,7 +1689,11 @@ VOTE_SQL = f"""
         WHERE ctx.status = 'ACTIVE' AND ctx.is_member AND ctx.in_round
           AND NOT ctx.locked AND NOT ctx.timed_out
         ON CONFLICT (round_id, pnm_id, voter_user_id)
-        DO UPDATE SET value = EXCLUDED.value, favorite = EXCLUDED.favorite, voted_at = NOW()
+        -- From the row itself, not from prev: a vote and a star sent together
+        -- can both start before either is saved, and prev would miss the first.
+        DO UPDATE SET value = COALESCE($4::text::vote_value, votes.value),
+                      favorite = COALESCE($5::boolean, votes.favorite),
+                      voted_at = NOW()
         RETURNING id, value::text AS value, favorite, voted_at
     ),
     others AS (
