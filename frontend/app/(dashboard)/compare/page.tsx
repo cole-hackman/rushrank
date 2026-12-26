@@ -8,7 +8,7 @@
  * - Shows key stats, vote breakdown, notes
  * - Export functionality
  */
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useSearchParams, useRouter } from "next/navigation";
 import { api, getChapterId } from "@/lib/api";
 import { useToast } from "@/components/ToastProvider";
@@ -16,30 +16,7 @@ import { Button } from "@/ui/components/Button";
 import { PNMComparisonCard } from "@/components/compare/PNMComparisonCard";
 import { ArrowLeft, Download } from "lucide-react";
 import { cn } from "@/lib/utils";
-
-type PNMDetails = {
-  id: string;
-  name: string;
-  major?: string | null;
-  year?: string | null;
-  hometown?: string | null;
-  photo_url?: string | null;
-  tags?: string[];
-  attendance_count?: number;
-  total_events?: number;
-  yes_percentage?: number;
-  favorite_count?: number;
-  voteBreakdown?: {
-    yes: number;
-    no: number;
-    unknown: number;
-  };
-  recentNotes?: Array<{
-    id: string;
-    body: string;
-    created_at: string;
-  }>;
-};
+import { loadComparison, type PNMDetails } from "@/lib/compare";
 
 export default function ComparePage() {
   const searchParams = useSearchParams();
@@ -48,9 +25,16 @@ export default function ComparePage() {
   const [pnms, setPnms] = useState<PNMDetails[]>([]);
   const [loading, setLoading] = useState(true);
   const [chapterId, setChapterId] = useState<string | null>(null);
+  // Bumped by Retry to load the same selection again.
+  const [attempt, setAttempt] = useState(0);
 
   const idsParam = searchParams.get("ids");
-  const pnmIds = idsParam ? idsParam.split(",").filter(Boolean) : [];
+  // Memoised on the query string: a new array each render would re-run the
+  // loading effect below after every load, which refetched without end.
+  const pnmIds = useMemo(
+    () => (idsParam ? idsParam.split(",").filter(Boolean) : []),
+    [idsParam],
+  );
 
   useEffect(() => {
     (async () => {
@@ -79,74 +63,24 @@ export default function ComparePage() {
       return;
     }
 
-    if (chapterId) {
-      loadComparisonData();
-    }
-  }, [pnmIds, chapterId]);
+    if (!chapterId) return;
 
-  const loadComparisonData = async () => {
-    if (!chapterId || pnmIds.length === 0) return;
-
+    let cancelled = false;
     setLoading(true);
-    try {
-      // Fetch PNM details in parallel
-      const pnmPromises = pnmIds.map(async (id) => {
-        try {
-          const pnm = await api<any>(`/pnms/${id}`);
-          return pnm;
-        } catch (e: any) {
-          console.error(`Failed to load PNM ${id}:`, e);
-          return null;
-        }
+    loadComparison(pnmIds, chapterId, api)
+      .then((data) => {
+        if (!cancelled) setPnms(data);
+      })
+      .catch((e: any) => {
+        if (!cancelled) toast({ title: "Failed to load comparison data", description: e?.message });
+      })
+      .finally(() => {
+        if (!cancelled) setLoading(false);
       });
-
-      const pnmData = await Promise.all(pnmPromises);
-      const validPnms = pnmData.filter((p) => p !== null);
-
-      // Fetch additional data for each PNM
-      const enrichedPromises = validPnms.map(async (pnm) => {
-        try {
-          // Fetch notes
-          const notes = await api<any[]>(`/pnms/${pnm.id}/notes`).catch(() => []);
-
-          // Fetch vote breakdown (we'll need to get this from rounds/results)
-          // For now, we'll use the yes_percentage from the PNM list endpoint
-          const allPnms = await api<any[]>(`/pnms?chapter_id=${chapterId}`).catch(() => []);
-          const pnmWithStats = allPnms.find((p) => p.id === pnm.id);
-
-          return {
-            ...pnm,
-            attendance_count: pnmWithStats?.attendance_count || 0,
-            total_events: pnmWithStats?.total_events || 0,
-            yes_percentage: pnmWithStats?.yes_percentage || 0,
-            favorite_count: pnmWithStats?.favorite_count || 0,
-            recentNotes: notes.slice(0, 2).map((n) => ({
-              id: n.id,
-              body: n.body,
-              created_at: n.created_at,
-            })),
-          };
-        } catch (e) {
-          console.error(`Failed to enrich PNM ${pnm.id}:`, e);
-          return {
-            ...pnm,
-            attendance_count: 0,
-            total_events: 0,
-            yes_percentage: 0,
-            favorite_count: 0,
-            recentNotes: [],
-          };
-        }
-      });
-
-      const enrichedPnms = await Promise.all(enrichedPromises);
-      setPnms(enrichedPnms);
-    } catch (e: any) {
-      toast({ title: "Failed to load comparison data", description: e?.message });
-    } finally {
-      setLoading(false);
-    }
-  };
+    return () => {
+      cancelled = true;
+    };
+  }, [pnmIds, chapterId, attempt]);
 
   const handleExport = () => {
     const params = new URLSearchParams();
@@ -194,7 +128,7 @@ export default function ComparePage() {
             <p>Failed to load PNM data</p>
             <Button
               variant="neutral-secondary"
-              onClick={loadComparisonData}
+              onClick={() => setAttempt((n) => n + 1)}
               className="mt-4"
             >
               Retry

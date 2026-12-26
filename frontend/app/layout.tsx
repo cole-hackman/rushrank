@@ -5,6 +5,7 @@ import ToastProvider from "@/components/ToastProvider";
 import { ErrorMonitoring } from "@/components/ErrorMonitoring";
 import ConfirmProvider from "@/components/ConfirmProvider";
 import { QueryProvider } from "@/providers/QueryProvider";
+import { SITE_DESCRIPTION, SITE_NAME, SITE_URL } from "@/lib/site";
 
 // Fonts used to be injected by a client-side useEffect that appended <link>
 // tags to <head> after hydration, which guaranteed a flash of fallback type on
@@ -28,8 +29,21 @@ const instrumentSerif = Instrument_Serif({
 });
 
 export const metadata: Metadata = {
-	title: "RushRank",
-	description: "Digital rush voting platform",
+	metadataBase: new URL(SITE_URL),
+	// Screens inside the app keep the plain name in the tab. The landing page
+	// sets the longer title itself.
+	title: { default: SITE_NAME, template: `%s | ${SITE_NAME}` },
+	description: SITE_DESCRIPTION,
+	openGraph: {
+		type: "website",
+		siteName: SITE_NAME,
+		locale: "en_US",
+		title: SITE_NAME,
+		description: SITE_DESCRIPTION,
+	},
+	twitter: { card: "summary" },
+	// This is a private app, so a route is indexed only if it opts in.
+	robots: { index: false, follow: false },
 };
 
 export const viewport: Viewport = {

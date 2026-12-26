@@ -80,10 +80,6 @@ export interface PNMCreateInput {
   chapter_id: string;
 }
 
-export interface PNMUpdateInput extends Partial<PNMCreateInput> {
-  id: string;
-}
-
 // =============================================================================
 // Voting Types
 // =============================================================================
@@ -99,13 +95,6 @@ export interface Vote {
   favorite: boolean;
   anonymous?: boolean;
   created_at: string;
-}
-
-export interface VoteInput {
-  round_id: string;
-  pnm_id: string;
-  choice?: VoteChoice;
-  favorite?: boolean;
 }
 
 export interface Round {
@@ -143,14 +132,6 @@ export interface Event {
   created_at?: string;
 }
 
-export interface EventCreateInput {
-  name: string;
-  date: string;
-  location?: string;
-  type: string;
-  chapter_id: string;
-}
-
 export interface Attendance {
   id: string;
   event_id: string;
@@ -178,13 +159,6 @@ export interface Session {
   created_at?: string;
 }
 
-export interface SessionCreateInput {
-  chapter_id: string;
-  timer_seconds?: number;
-  anonymous?: boolean;
-  swipe_mode?: boolean;
-}
-
 // =============================================================================
 // Tag Types
 // =============================================================================
@@ -209,21 +183,6 @@ export interface Note {
   text: string;
   anonymous?: boolean;
   created_at: string;
-}
-
-export interface NoteCreateInput {
-  text: string;
-  anonymous?: boolean;
-}
-
-// =============================================================================
-// API Error Types
-// =============================================================================
-
-export interface ApiError {
-  error: string;
-  code: string;
-  details?: Record<string, unknown>;
 }
 
 // =============================================================================

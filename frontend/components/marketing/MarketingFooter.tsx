@@ -19,7 +19,7 @@ const ACCOUNT_LINKS = [
 function FooterLinks({ title, links }: { title: string; links: { href: string; label: string }[] }) {
   return (
     <div>
-      <h4 className="font-semibold text-fg">{title}</h4>
+      <h2 className="font-semibold text-fg">{title}</h2>
       <ul className="mt-2 space-y-1 text-sm text-muted-foreground">
         {links.map((l) => (
           <li key={l.href}>
@@ -44,7 +44,7 @@ export function MarketingFooter() {
       <div className="mx-auto max-w-4xl px-6">
         <div className="grid grid-cols-1 gap-8 sm:grid-cols-3">
           <div>
-            <h3 className="font-semibold text-fg">RushRank</h3>
+            <h2 className="font-semibold text-fg">RushRank</h2>
             <p className="mt-2 text-sm text-muted-foreground">
               Modern rush management for fraternities.
             </p>

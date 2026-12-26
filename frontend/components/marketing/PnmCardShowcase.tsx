@@ -26,17 +26,19 @@ export function PnmCardShowcase() {
                 <div className="font-serif text-xl text-fg">{p.name}</div>
                 <div className="text-sm text-muted-foreground">{p.year} · {p.major} · GPA {p.gpa.toFixed(2)}</div>
               </div>
-              <dl className="mt-4 space-y-2 border-t border-border pt-4 text-sm">
-                <div className="flex justify-between">
-                  <dt className="text-muted-foreground">Bids / Passes / Stars</dt>
-                  <dd className="font-mono text-fg">
-                    {p.voteSummary.up} / {p.voteSummary.down} / {p.voteSummary.star}
-                  </dd>
-                </div>
-                <div className="flex justify-between">
-                  <dt className="text-muted-foreground">Notes</dt>
-                  <dd className="font-mono text-fg">{p.noteCount}</dd>
-                </div>
+              <div className="mt-4 space-y-2 border-t border-border pt-4 text-sm">
+                <dl className="space-y-2">
+                  <div className="flex justify-between">
+                    <dt className="text-muted-foreground">Bids / Passes / Stars</dt>
+                    <dd className="font-mono text-fg">
+                      {p.voteSummary.up} / {p.voteSummary.down} / {p.voteSummary.star}
+                    </dd>
+                  </div>
+                  <div className="flex justify-between">
+                    <dt className="text-muted-foreground">Notes</dt>
+                    <dd className="font-mono text-fg">{p.noteCount}</dd>
+                  </div>
+                </dl>
                 <div className="flex flex-wrap gap-1 pt-2">
                   {p.tags.map((t) => (
                     <span key={t} className="rounded-full bg-accent-soft px-2 py-0.5 text-xs text-accent-text">
@@ -44,7 +46,7 @@ export function PnmCardShowcase() {
                     </span>
                   ))}
                 </div>
-              </dl>
+              </div>
               {p.latestNote && (
                 <blockquote className="mt-4 border-l-2 border-accent pl-3 text-sm italic text-muted-foreground">
                   &ldquo;{p.latestNote.text}&rdquo;
