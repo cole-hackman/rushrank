@@ -241,6 +241,37 @@ async def test_anonymous_note_carries_no_author_in_any_field(seeded, wired):
     assert listed["Met at the smoker"].author_id == str(seeded["user"])
 
 
+@pytest.mark.asyncio
+async def test_export_latest_note_keeps_an_anonymous_author_out(seeded, wired, db):
+    async def note(pnm, body, anonymous, at):
+        await db.execute(
+            "INSERT INTO pnm_notes (pnm_id, author_user_id, body, anonymous, created_at) "
+            "VALUES ($1, $2, $3, $4, now() + make_interval(mins => $5))",
+            seeded[pnm], seeded["user"], body, anonymous, at,
+        )
+
+    await note("pnm_a", "Signed earlier", False, 0)
+    await note("pnm_a", "Quiet but sharp", True, 1)
+    await note("pnm_b", "Met at the smoker", False, 0)
+
+    bid_list_id = uuid.uuid4()
+    await db.execute(
+        "INSERT INTO bid_lists (id, chapter_id, name) VALUES ($1, $2, 'Bids')",
+        bid_list_id, seeded["chapter"],
+    )
+    for position, pnm in enumerate(("pnm_a", "pnm_b")):
+        await db.execute(
+            "INSERT INTO bid_list_entries (bid_list_id, pnm_id, bucket, position) VALUES ($1, $2, 'bid', $3)",
+            bid_list_id, seeded[pnm], position,
+        )
+
+    # Both queries behind the export: the whole roster and a single bid list.
+    for filters in ({}, {"bid_list_id": str(bid_list_id)}):
+        rows = await services.PNMService().list_for_export(str(seeded["chapter"]), filters=filters)
+        notes = {r["latest_note"]["text"]: r["latest_note"]["author"] for r in rows}
+        assert notes == {"Quiet but sharp": "Anonymous", "Met at the smoker": "admin@test.local"}
+
+
 # --- S13: public QR page ----------------------------------------------------
 
 @pytest.mark.asyncio

@@ -45,7 +45,17 @@ export function Hero() {
               }}
             >
               <div className="relative h-[230px] w-full overflow-hidden rounded-2xl bg-surface-muted">
-                <Image src={p.photo} alt={p.name} fill className="object-cover" />
+                {/* The card is 260px wide; less p-4 and the border on both
+                    sides, the photo is 226px. The front card is the largest
+                    thing in the first screen, so it loads first. */}
+                <Image
+                  src={p.photo}
+                  alt={p.name}
+                  fill
+                  sizes="226px"
+                  priority={i === 0}
+                  className="object-cover"
+                />
               </div>
               <div className="mt-3">
                 <div className="font-medium text-fg">{p.name}</div>
