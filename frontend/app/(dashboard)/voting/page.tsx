@@ -290,7 +290,7 @@ export default function VotingPage() {
     } catch (e: any) {
       // A 404 means the session is over. A voter whose websocket is down only
       // has this poll, and used to sit on a dead card until he reloaded.
-      if (e?.status === 404 && session?.id === id && session.round_id) {
+      if (e?.status === 404 && ticket > tickets.shown && session?.id === id && session.round_id) {
         const roundId = session.round_id;
         setSession(null);
         setSessionPNM(null);
