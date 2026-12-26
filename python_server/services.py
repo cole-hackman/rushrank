@@ -2159,7 +2159,10 @@ class EventService:
         
         query = """
             UPDATE events
-            SET name = $2, description = $3, date = $4, type = $5, location = $6, check_in_code = $7
+            SET name = $2, description = $3, date = $4, type = $5, location = $6,
+                -- The edit form does not send the code. Keep it, or every
+                -- printed check-in QR stops working after an edit.
+                check_in_code = COALESCE($7, check_in_code)
             WHERE id = $1
             RETURNING id, chapter_id, name, description, date, type, location,
                       check_in_code, is_active, created_at
