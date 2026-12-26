@@ -6,10 +6,21 @@
  * /login. That is a strange thing for a returning customer to have to work out.
  */
 
+import { useEffect } from "react";
 import Link from "next/link";
 import Image from "next/image";
+import { API_BASE } from "@/lib/api";
+import { waitForBackend } from "@/lib/wake";
 
 export function MarketingHeader() {
+  // The backend sleeps when idle. Start waking it while the visitor reads, so
+  // the demo and the sign-up form do not open onto a minute-long wait.
+  useEffect(() => {
+    const leaving = new AbortController();
+    void waitForBackend(`${API_BASE}/health`, 60000, undefined, leaving.signal);
+    return () => leaving.abort();
+  }, []);
+
   return (
     <header className="sticky top-0 z-40 border-b border-border bg-bg/80 backdrop-blur">
       <nav className="mx-auto flex max-w-[1180px] items-center justify-between gap-4 px-6 py-4">

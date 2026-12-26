@@ -4,7 +4,7 @@ import { useRouter } from "next/navigation";
 import { api } from "@/lib/api";
 import { useToast } from "@/components/ToastProvider";
 import { Button } from "@/ui/components/Button";
-import { QrScanner } from "@/components/events/QrScanner";
+import { LazyQrScanner as QrScanner } from "@/components/events/LazyQrScanner";
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/ui/tabs";
 import { Avatar } from "@/ui/components/Avatar";
 import { ArrowLeft, Search, CheckCircle2, Users } from "lucide-react";
@@ -74,9 +74,18 @@ export function CheckInView({ onBack }: CheckInViewProps) {
     if (selectedEventId) {
       loadAttendance();
       loadPnms();
-      // Poll attendance every 3 seconds
-      const interval = setInterval(loadAttendance, 3000);
-      return () => clearInterval(interval);
+      // Poll attendance every 3 seconds while the tab is visible
+      const interval = setInterval(() => {
+        if (!document.hidden) loadAttendance();
+      }, 3000);
+      const onVisible = () => {
+        if (!document.hidden) loadAttendance();
+      };
+      document.addEventListener("visibilitychange", onVisible);
+      return () => {
+        clearInterval(interval);
+        document.removeEventListener("visibilitychange", onVisible);
+      };
     }
   }, [selectedEventId]);
 

@@ -14,7 +14,7 @@ import { api, getChapterId } from "@/lib/api";
 import { useToast } from "@/components/ToastProvider";
 import { Button } from "@/ui/components/Button";
 import { TextField } from "@/ui/components/TextField";
-import { QrScanner } from "@/components/events/QrScanner";
+import { LazyQrScanner as QrScanner } from "@/components/events/LazyQrScanner";
 import { Avatar } from "@/ui/components/Avatar";
 import { Badge } from "@/ui/components/Badge";
 import { Search, QrCode, ArrowLeft, Users, CheckCircle2 } from "lucide-react";
@@ -77,9 +77,18 @@ export default function CheckInPage() {
     if (eventId && chapterId) {
       loadEvent();
       loadAttendance();
-      // Poll attendance every 3 seconds
-      const interval = setInterval(loadAttendance, 3000);
-      return () => clearInterval(interval);
+      // Poll attendance every 3 seconds while the tab is visible
+      const interval = setInterval(() => {
+        if (!document.hidden) loadAttendance();
+      }, 3000);
+      const onVisible = () => {
+        if (!document.hidden) loadAttendance();
+      };
+      document.addEventListener("visibilitychange", onVisible);
+      return () => {
+        clearInterval(interval);
+        document.removeEventListener("visibilitychange", onVisible);
+      };
     }
   }, [eventId, chapterId]);
 
