@@ -14,7 +14,8 @@ from io import BytesIO
 from typing import List, Optional, Tuple
 
 from PIL import Image, ImageDraw, ImageFont, ImageOps
-import httpx
+
+from .photo_fetch import fetch_photo
 
 # Canvas dimensions (Instagram portrait 4:5)
 W, H = 1080, 1350
@@ -130,19 +131,16 @@ def _fit_text_to_width(draw: ImageDraw.ImageDraw, text: str, font: ImageFont.Fre
 async def _load_remote_image(url: str) -> Optional[Image.Image]:
     """Load an image from a remote URL and apply EXIF orientation fix."""
     try:
-        async with httpx.AsyncClient(timeout=15) as client:
-            resp = await client.get(url)
-            resp.raise_for_status()
-            img = Image.open(BytesIO(resp.content))
-            
-            # Fix iPhone/camera rotation by applying EXIF orientation
-            # This handles images that were taken in portrait mode but stored rotated
-            try:
-                img = ImageOps.exif_transpose(img)
-            except Exception:
-                pass  # Ignore if no EXIF data or transpose fails
-            
-            return img.convert("RGB")
+        img = Image.open(BytesIO(await fetch_photo(url)))
+
+        # Fix iPhone/camera rotation by applying EXIF orientation
+        # This handles images that were taken in portrait mode but stored rotated
+        try:
+            img = ImageOps.exif_transpose(img)
+        except Exception:
+            pass  # Ignore if no EXIF data or transpose fails
+
+        return img.convert("RGB")
     except Exception:
         return None
 
