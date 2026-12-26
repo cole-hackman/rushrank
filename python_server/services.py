@@ -97,38 +97,6 @@ class ChapterService:
             for row in rows
         ]
     
-    async def create_chapter(self, chapter_data: ChapterCreate, creator_id: str) -> Chapter:
-        """Create new chapter and add creator as admin"""
-        db = get_db()
-        
-        # Create chapter
-        chapter_query = """
-            INSERT INTO chapters (name, domain_allowlist)
-            VALUES ($1, $2)
-            RETURNING id, name, domain_allowlist, created_at
-        """
-        
-        chapter = await db.execute_one(
-            chapter_query, 
-            chapter_data.name, 
-            chapter_data.domain_allowlist or []
-        )
-        
-        # Add creator as admin
-        membership_query = """
-            INSERT INTO memberships (user_id, chapter_id, role)
-            VALUES ($1, $2, 'admin')
-        """
-        
-        await db.execute_command(membership_query, creator_id, chapter["id"])
-        
-        return Chapter(
-            id=str(chapter["id"]),
-            name=chapter["name"],
-            domain_allowlist=chapter["domain_allowlist"] or [],
-            created_at=chapter["created_at"]
-        )
-    
     async def verify_membership(self, user_id: str, chapter_id: str):
         """Verify user is a member of the chapter"""
         db = get_db()
@@ -822,45 +790,6 @@ class PNMService:
         except Exception as e:
             logger.error(f"Error sending QR email: {e}", exc_info=True)
             return False
-    
-    async def get_chapter_pnms(self, chapter_id: str) -> List[PNM]:
-        """Get all PNMs for a chapter"""
-        db = get_db()
-        
-        query = """
-            SELECT p.id, p.chapter_id, p.name, p.email, p.phone, p.major, p.hometown, p.year, p.photo_url,
-                   COALESCE(ARRAY(
-                       SELECT t.label FROM pnm_tags pt
-                       JOIN tags t ON t.id = pt.tag_id
-                       WHERE pt.pnm_id = p.id
-                   ), ARRAY[]::text[]) AS tags,
-                   p.created_at, p.archived
-            FROM pnms p
-            WHERE p.chapter_id = $1
-            ORDER BY p.name
-        """
-        rows = await db.execute_query(query, chapter_id)
-        
-        return [
-            PNM(
-                id=str(row["id"]),
-                chapter_id=str(row["chapter_id"]),
-                name=row["name"],
-                email=row["email"],
-                phone=row["phone"],
-                major=row["major"],
-                hometown=row["hometown"],
-                year=row["year"],
-                photo_url=row["photo_url"],
-                tags=row["tags"] or [],
-                walkout_song=None,
-                weirdest_talent=None,
-                chick_fil_a_order=None,
-                created_at=row["created_at"],
-                archived=row["archived"]
-            )
-            for row in rows
-        ]
     
     async def log_contact(self, pnm_id: str, user_id: str,
                           event_id: Optional[str] = None,

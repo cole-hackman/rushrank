@@ -36,8 +36,6 @@
     ".next/types/**/*.ts"
   ],
   "exclude": [
-    "node_modules",
-    "components/ui/ui/**",
-    "app/demo/**"
+    "node_modules"
   ]
 }

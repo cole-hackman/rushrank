@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 from io import BytesIO
-from typing import Iterable, Optional, Protocol
+from typing import Iterable, Optional
 import asyncio
 from PIL import Image, ImageDraw, ImageFont, ImageOps
 from pptx import Presentation
@@ -18,7 +18,6 @@ DEFAULT_ACCENT_RGB = (10, 10, 10)        # near-black
 CREAM_RGB = (250, 247, 240)
 TEXT_RGB = (10, 10, 10)
 MUTED_RGB = (92, 92, 92)
-BORDER_RGB = (232, 227, 214)
 
 
 def hex_to_rgb(hex_str: str) -> tuple[int, int, int]:
@@ -295,10 +294,6 @@ def build_deck(
     out = BytesIO()
     pres.save(out)
     return out.getvalue()
-
-
-class _StorageClient(Protocol):
-    async def fetch(self, path: str) -> bytes: ...
 
 
 class SlideshowService:

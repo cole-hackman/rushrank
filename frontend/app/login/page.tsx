@@ -203,7 +203,7 @@ function LoginInner() {
   // Show password reset form if in reset mode
   if (isResetting) {
     return (
-      <div className="flex w-full flex-col items-center justify-center bg-neutral-50 h-screen">
+      <main className="flex w-full flex-col items-center justify-center bg-neutral-50 h-screen">
         <div className="flex w-full max-w-[384px] flex-col items-center gap-8 rounded-md border border-solid border-neutral-border bg-white px-12 py-12 shadow-md">
           <div className="flex flex-col items-center gap-2">
             <img
@@ -211,7 +211,7 @@ function LoginInner() {
               src="/logo.png"
               alt="RushRank"
             />
-            <span className="text-heading-1 font-heading-1 text-default-font">Reset Password</span>
+            <h1 className="text-heading-1 font-heading-1 text-default-font">Reset Password</h1>
             <span className="text-body font-body text-subtext-color text-center">
               Enter your new password
             </span>
@@ -262,12 +262,12 @@ function LoginInner() {
             RushRank
           </span>
         </div>
-      </div>
+      </main>
     );
   }
 
   return (
-    <div className="flex w-full flex-col items-center justify-center bg-neutral-50 h-screen">
+    <main className="flex w-full flex-col items-center justify-center bg-neutral-50 h-screen">
       <div className="flex w-full max-w-[384px] flex-col items-center gap-8 rounded-md border border-solid border-neutral-border bg-white px-12 py-12 shadow-md">
         <div className="flex flex-col items-center gap-2">
           <img
@@ -275,7 +275,7 @@ function LoginInner() {
             src="/logo.png"
             alt="RushRank"
           />
-          <span className="text-heading-1 font-heading-1 text-default-font">RushRank</span>
+          <h1 className="text-heading-1 font-heading-1 text-default-font">RushRank</h1>
           <span className="text-body font-body text-subtext-color text-center">
             Sign in to your account
           </span>
@@ -336,7 +336,7 @@ function LoginInner() {
           </Link>
         </div>
       </div>
-    </div>
+    </main>
   );
 }
 
