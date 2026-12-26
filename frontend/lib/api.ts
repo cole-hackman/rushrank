@@ -83,17 +83,6 @@ export function clearCachedChapterId(): void {
 }
 
 /**
- * Debug function to check chapter ID cache status
- */
-export function debugChapterIdCache(): { cached: string | null; valid: boolean } {
-  const cached = getCachedChapterId();
-  return {
-    cached,
-    valid: cached !== null
-  };
-}
-
-/**
  * Get chapter ID - uses cache first, falls back to API call
  * @param forceRefresh - If true, bypass cache and fetch fresh from API
  */
@@ -102,19 +91,15 @@ export async function getChapterId(forceRefresh: boolean = false): Promise<strin
   if (!forceRefresh) {
     const cached = getCachedChapterId();
     if (cached) {
-      console.log("[ChapterID] Using cached chapter ID:", cached);
       return cached;
     }
   } else {
-    console.log("[ChapterID] Force refresh - clearing cache");
     clearCachedChapterId();
   }
   
   // Fetch from API
   try {
-    console.log("[ChapterID] Fetching chapters from API...");
     const chapters = await api<{ id: string; name: string }[]>("/chapters", { timeout: 15000 });
-    console.log("[ChapterID] API returned chapters:", chapters);
     
     if (!chapters || chapters.length === 0) {
       console.warn("[ChapterID] No chapters returned from API");
@@ -123,7 +108,6 @@ export async function getChapterId(forceRefresh: boolean = false): Promise<strin
     
     const chapterId = chapters[0]?.id || null;
     if (chapterId) {
-      console.log("[ChapterID] Caching chapter ID:", chapterId, "for chapter:", chapters[0]?.name);
       setCachedChapterId(chapterId);
     } else {
       console.warn("[ChapterID] Chapter ID is null");
@@ -133,27 +117,6 @@ export async function getChapterId(forceRefresh: boolean = false): Promise<strin
     console.error("[ChapterID] Failed to fetch chapter ID:", e);
     console.error("[ChapterID] Error details:", e?.message || e);
     return null;
-  }
-}
-
-/**
- * Check if backend server is reachable
- */
-export async function checkBackendHealth(): Promise<{ reachable: boolean; error?: string }> {
-  try {
-    // Health endpoint is at root level, not under /api
-    const baseUrl = API_BASE.replace('/api', '');
-    const healthUrl = `${baseUrl}/health`;
-    const res = await fetch(healthUrl, { 
-      method: 'GET',
-      signal: AbortSignal.timeout(5000)
-    });
-    return { reachable: res.ok };
-  } catch (error: any) {
-    return { 
-      reachable: false, 
-      error: error.message || 'Backend server not reachable' 
-    };
   }
 }
 
@@ -810,16 +773,6 @@ export async function updatePipeline(
   },
 ): Promise<Prospect> {
   return api<Prospect>(`/pnms/${pnmId}/pipeline`, { method: "PATCH", body: patch });
-}
-
-export async function findDuplicates(
-  chapterId: string,
-  params: { name: string; email?: string; instagram_handle?: string },
-): Promise<{ matches: Array<{ id: string; name: string; email: string | null; instagram_handle: string | null; stage: string; source: string | null }> }> {
-  const query = new URLSearchParams({ name: params.name });
-  if (params.email) query.set("email", params.email);
-  if (params.instagram_handle) query.set("instagram_handle", params.instagram_handle);
-  return api(`/chapters/${chapterId}/pipeline/duplicates?${query}`);
 }
 
 /** The public interest form — no auth, for the link in the chapter's bio. */

@@ -165,3 +165,38 @@ async def test_public_intake_can_create_a_pnm_without_a_major(seeded, db):
     assert row["name"] == "Walk Up"
     assert row["major"] is None
     assert row["photo_url"] is None
+
+
+@pytest.mark.asyncio
+async def test_public_intake_saves_no_photo_link(seeded, db, db_manager, monkeypatch):
+    """Photos are attached through the upload routes by a signed-in member."""
+    from starlette.requests import Request
+
+    from python_server import main, models, routes, services
+
+    for module in (routes, services):
+        monkeypatch.setattr(module, "get_db", lambda: db_manager)
+    monkeypatch.setattr(routes.limiter, "enabled", False)
+
+    async def nothing(*args, **kwargs):
+        return None
+
+    monkeypatch.setattr(routes.pnm_service, "generate_qr_code", nothing)
+
+    request = Request({
+        "type": "http", "method": "POST", "path": "/api/v1/public/chapters/x/intake", "headers": [],
+        "client": ("203.0.113.9", 1234), "query_string": b"", "app": main.app,
+    })
+    # A prospect, so that sign-up starts no background work on this connection.
+    created = await routes.public_intake(
+        str(seeded["chapter"]),
+        routes.PublicIntake(
+            name="Walk Up", email="walkup@test.local", stage=models.PNMStage.PROSPECT,
+            photo_url="https://elsewhere.test/a.jpg",
+        ),
+        request,
+        source=None,
+    )
+
+    assert created.photo_url is None
+    assert await db.fetchval("SELECT photo_url FROM pnms WHERE id = $1::uuid", created.id) is None

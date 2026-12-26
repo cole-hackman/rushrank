@@ -5,11 +5,7 @@ Provides a lightweight cache for read-heavy endpoints like chapters and tags.
 """
 
 import time
-from typing import Any, Optional, Dict, Callable
-from functools import wraps
-import logging
-
-logger = logging.getLogger(__name__)
+from typing import Any, Optional, Dict
 
 
 class SimpleCache:
@@ -71,88 +67,6 @@ class SimpleCache:
             return True
         return False
     
-    def invalidate_prefix(self, prefix: str) -> int:
-        """
-        Invalidate all keys starting with a prefix.
-        
-        Returns the number of keys invalidated.
-        """
-        keys_to_delete = [k for k in self._cache.keys() if k.startswith(prefix)]
-        for key in keys_to_delete:
-            del self._cache[key]
-        return len(keys_to_delete)
-    
     def clear(self) -> None:
         """Clear all cached values."""
         self._cache.clear()
-    
-    def stats(self) -> Dict[str, int]:
-        """Get cache statistics."""
-        now = time.time()
-        valid_count = sum(1 for _, (_, exp) in self._cache.items() if exp > now)
-        return {
-            "total_keys": len(self._cache),
-            "valid_keys": valid_count,
-            "expired_keys": len(self._cache) - valid_count,
-        }
-
-
-# Global cache instance
-cache = SimpleCache(default_ttl=300)  # 5 minute default TTL
-
-
-def cached(key_prefix: str, ttl: Optional[int] = None):
-    """
-    Decorator for caching async function results.
-    
-    Usage:
-        @cached("chapters")
-        async def get_chapters():
-            ...
-    
-    Args:
-        key_prefix: Prefix for cache key
-        ttl: Time-to-live in seconds
-    """
-    def decorator(func: Callable):
-        @wraps(func)
-        async def wrapper(*args, **kwargs):
-            # Build cache key from prefix and args
-            cache_key = f"{key_prefix}:{hash(str(args) + str(sorted(kwargs.items())))}"
-            
-            # Check cache first
-            cached_value = cache.get(cache_key)
-            if cached_value is not None:
-                logger.debug(f"Cache hit: {cache_key}")
-                return cached_value
-            
-            # Call function and cache result
-            logger.debug(f"Cache miss: {cache_key}")
-            result = await func(*args, **kwargs)
-            cache.set(cache_key, result, ttl)
-            return result
-        
-        return wrapper
-    return decorator
-
-
-# Cache invalidation helpers
-def invalidate_chapters_cache():
-    """Invalidate all chapters-related cache entries."""
-    cache.invalidate_prefix("chapters:")
-
-
-def invalidate_pnms_cache(chapter_id: Optional[str] = None):
-    """Invalidate PNM cache, optionally for a specific chapter."""
-    if chapter_id:
-        cache.invalidate_prefix(f"pnms:{chapter_id}")
-    else:
-        cache.invalidate_prefix("pnms:")
-
-
-def invalidate_tags_cache(chapter_id: Optional[str] = None):
-    """Invalidate tags cache, optionally for a specific chapter."""
-    if chapter_id:
-        cache.invalidate_prefix(f"tags:{chapter_id}")
-    else:
-        cache.invalidate_prefix("tags:")

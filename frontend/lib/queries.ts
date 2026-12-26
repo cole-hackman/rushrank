@@ -16,25 +16,12 @@
 
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import {
-  api,
   getChapterTheme,
   updateChapterTheme,
   getFraternityColors,
   ChapterTheme,
 } from "@/lib/api";
-import { UserProfile, queryKeys } from "@/types/api";
-
-// =============================================================================
-// User
-// =============================================================================
-
-export function useMe() {
-  return useQuery({
-    queryKey: queryKeys.me,
-    queryFn: () => api<UserProfile>("/me"),
-    retry: false, // don't retry auth failures
-  });
-}
+import { queryKeys } from "@/types/api";
 
 // =============================================================================
 // Chapter theme

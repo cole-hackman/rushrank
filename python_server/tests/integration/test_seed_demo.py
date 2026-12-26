@@ -12,11 +12,7 @@ from __future__ import annotations
 import importlib.util
 import pathlib
 
-import asyncpg
 import pytest
-import pytest_asyncio
-
-from .conftest import _create_database, _require_test_db, apply_migrations
 
 pytestmark = pytest.mark.integration
 
@@ -54,15 +50,13 @@ async def _seed(conn, module) -> None:
         await module._upsert_audit(conn, brothers, rounds, bid_list)
 
 
-@pytest_asyncio.fixture
-async def demo_conn():
-    url = await _create_database(_require_test_db(), "rr_it_demo")
-    conn = await asyncpg.connect(url)
-    try:
-        await apply_migrations(conn)
-        yield conn
-    finally:
-        await conn.close()
+@pytest.fixture
+def demo_conn(db):
+    """The shared migrated database, inside the transaction `db` rolls back.
+
+    This used to create a database and replay every migration for each test.
+    """
+    return db
 
 
 async def _counts(conn, chapter_id) -> dict:
