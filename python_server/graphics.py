@@ -17,7 +17,8 @@ from io import BytesIO
 from typing import List, Optional, Tuple
 
 from PIL import Image, ImageDraw, ImageFont, ImageOps
-import httpx
+
+from .photo_fetch import fetch_photo
 
 # Canvas dimensions (Instagram portrait 4:5)
 W, H = 1080, 1350
@@ -157,10 +158,7 @@ def _decode_photo(data: bytes) -> Optional[Image.Image]:
 async def _fetch_photo_bytes(url: str) -> Optional[bytes]:
     """Download a photo. None if it cannot be fetched."""
     try:
-        async with httpx.AsyncClient(timeout=15) as client:
-            resp = await client.get(url)
-            resp.raise_for_status()
-            return resp.content
+        return await fetch_photo(url)
     except Exception:
         return None
 
