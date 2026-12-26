@@ -12,34 +12,10 @@ class UserRole(str, Enum):
     MEMBER = "member" 
     OBSERVER = "observer"
 
-class ChapterCreate(BaseModel):
-    name: str
-    domain_allowlist: Optional[List[str]] = []
-
 class Chapter(BaseModel):
     id: str
     name: str
     domain_allowlist: List[str]
-    created_at: datetime
-
-class UserCreate(BaseModel):
-    email: str
-
-class User(BaseModel):
-    id: str
-    email: str
-    created_at: datetime
-
-class MembershipCreate(BaseModel):
-    user_id: str
-    chapter_id: str
-    role: UserRole
-
-class Membership(BaseModel):
-    id: str
-    user_id: str
-    chapter_id: str
-    role: UserRole
     created_at: datetime
 
 # PNM Models
@@ -247,25 +223,6 @@ class VotingRoundWithDetails(VotingRound):
     total_pnms: int
     voter_count: int
 
-# Votes are YES/NO/UNKNOWN, not a 1-10 score. The legacy `votes.score` and
-# `votes.is_favorite` columns survive as deprecated shadows after 0013, but
-# canonical writes leave them NULL -- so reading them into non-Optional fields
-# raised ValidationError. No frontend call site uses POST /rounds/{id}/votes,
-# so reshaping these models breaks nothing.
-class VoteCreate(BaseModel):
-    pnm_id: str
-    value: VoteValue
-    favorite: bool = False
-
-class Vote(BaseModel):
-    id: str
-    round_id: str
-    pnm_id: str
-    voter_id: str
-    value: VoteValue
-    favorite: bool = False
-    created_at: datetime
-
 # Event Models
 class EventType(str, Enum):
     MANDATORY = "mandatory"
@@ -359,7 +316,3 @@ class APIResponse(BaseModel):
     success: bool
     message: Optional[str] = None
     data: Optional[Any] = None
-
-class ErrorResponse(BaseModel):
-    error: str
-    detail: Optional[str] = None

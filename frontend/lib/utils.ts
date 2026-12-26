@@ -69,11 +69,3 @@ export async function downloadFileForMobile(
     return false;
   }
 }
-
-/**
- * Check if the current device is iOS (iPhone, iPad, iPod)
- */
-export function isIOSDevice(): boolean {
-  if (typeof navigator === "undefined") return false;
-  return /iPhone|iPad|iPod/i.test(navigator.userAgent);
-}
