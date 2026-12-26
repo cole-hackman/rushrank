@@ -98,9 +98,9 @@ export default function VotingPage() {
   // every device in the room shows the same number; a local interval only
   // animates between refreshes.
   const [timerRemaining, setTimerRemaining] = useState<number | null>(null);
-  // Goes up with each /current request and each advance, so that a slow reply
-  // can tell it has been overtaken.
-  const currentTicketRef = useRef(0);
+  // Numbers each /current request and each advance. `shown` is the newest one on
+  // screen: a reply older than that has been overtaken.
+  const currentTicketRef = useRef({ last: 0, shown: 0 });
 
   // The choice shown for the PNM on screen. Set the moment the brother taps, and
   // taken back if the server refuses the vote.
@@ -254,7 +254,8 @@ export default function VotingPage() {
   };
 
   const fetchSessionCurrent = async (id: string) => {
-    const ticket = ++currentTicketRef.current;
+    const tickets = currentTicketRef.current;
+    const ticket = ++tickets.last;
     try {
       const res = await api<{
         pnm: PNM | null;
@@ -264,9 +265,10 @@ export default function VotingPage() {
         votes_collected?: number;
         next_photo_url?: string | null;
       }>(`/sessions/${id}/current`);
-      // The chair moved on, or a newer request went out, while this one was on
+      // The chair moved on, or a newer reply came first, while this one was on
       // its way. Showing it would put this phone back on the previous PNM.
-      if (ticket !== currentTicketRef.current) return;
+      if (ticket < tickets.shown) return;
+      tickets.shown = ticket;
       setSessionPNM(res?.pnm || null);
       setNextPhotoUrl(res?.next_photo_url ?? null);
       if (res?.locked !== undefined || res?.votes_collected !== undefined) {
@@ -504,7 +506,7 @@ export default function VotingPage() {
   // WebSocket for real-time session updates
   const handleWsPnmAdvance = useCallback((pnmId: string | null, pnm: PNM | null, extra?: AdvanceExtra) => {
     // Whatever /current was about to answer is out of date now.
-    currentTicketRef.current += 1;
+    currentTicketRef.current.shown = ++currentTicketRef.current.last;
     // A new PNM: the clock restarts for everyone, not only the chair.
     if (extra?.timer_remaining !== undefined) setTimerRemaining(extra.timer_remaining ?? null);
     setNextPhotoUrl(extra?.next_photo_url ?? null);
