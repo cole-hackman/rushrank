@@ -9,6 +9,7 @@ from __future__ import annotations
 import asyncio
 import uuid
 
+import asyncpg
 import pytest
 from fastapi import HTTPException
 from starlette.requests import Request
@@ -175,3 +176,44 @@ async def test_current_reports_progress_and_the_next_photo(seeded, room, wired, 
     assert advance["pnm"]["name"] == "Bob Example"
     assert (advance["position"], advance["total"]) == (2, 2)
     assert advance["next_photo_url"] is None
+
+
+@pytest.mark.parametrize("first,second", [(("YES", None), (None, True)), ((None, True), ("YES", None))])
+async def test_a_vote_and_a_star_sent_together_are_both_kept(fresh_db_url, first, second):
+    """The second statement starts before the first commits, so it cannot see it.
+
+    Two real connections: the overlap does not exist inside one transaction.
+    """
+    a, b = await asyncpg.connect(fresh_db_url), await asyncpg.connect(fresh_db_url)
+    voter, chapter, pnm, round_id = (uuid.uuid4() for _ in range(4))
+    try:
+        await a.execute("INSERT INTO users (id, email) VALUES ($1, $2)", voter, f"{voter}@test.local")
+        await a.execute("INSERT INTO chapters (id, name) VALUES ($1, 'Race')", chapter)
+        await a.execute("INSERT INTO memberships (user_id, chapter_id, role) VALUES ($1, $2, 'member')", voter, chapter)
+        await a.execute("INSERT INTO pnms (id, chapter_id, name) VALUES ($1, $2, 'Racer')", pnm, chapter)
+        await a.execute(
+            """INSERT INTO voting_rounds (id, chapter_id, type, status, room_code, selected_pnm_ids)
+               VALUES ($1, $2, 'GENERAL', 'ACTIVE', 'RACE01', $3)""", round_id, chapter, [str(pnm)])
+
+        tx = a.transaction()
+        await tx.start()
+        await a.fetchrow(routes.VOTE_SQL, str(round_id), str(pnm), str(voter), *first)
+        pid = b.get_server_pid()
+        waiting = asyncio.create_task(
+            b.fetchrow(routes.VOTE_SQL, str(round_id), str(pnm), str(voter), *second))
+        for _ in range(500):  # until the second is really blocked on the first
+            if await a.fetchval("SELECT cardinality(pg_blocking_pids($1)) > 0", pid):
+                break
+            await asyncio.sleep(0.02)
+        else:
+            pytest.fail("the second statement never waited")
+        await tx.commit()
+        await waiting
+
+        row = await a.fetchrow("SELECT value::text, favorite FROM votes WHERE round_id = $1", round_id)
+        assert (row["value"], row["favorite"]) == ("YES", True)
+    finally:
+        await b.close()
+        await a.execute("DELETE FROM chapters WHERE id = $1", chapter)
+        await a.execute("DELETE FROM users WHERE id = $1", voter)
+        await a.close()

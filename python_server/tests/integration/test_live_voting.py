@@ -45,8 +45,19 @@ async def test_session_persists_timer_and_anonymity(seeded, db):
     assert row["current_pnm_started_at"] is not None
 
 
+async def _current(db_manager, monkeypatch, session, user):
+    """What GET /sessions/{id}/current answers for this member."""
+    from python_server import routes, services
+
+    for module in (routes, services):
+        monkeypatch.setattr(module, "get_db", lambda: db_manager)
+    return await routes.get_session_current(
+        str(session), current_user={"user_id": str(user), "email": "admin@test.local"}
+    )
+
+
 @pytest.mark.asyncio
-async def test_timer_remaining_is_derived_from_the_server_clock(seeded, db):
+async def test_timer_remaining_is_derived_from_the_server_clock(seeded, db, db_manager, monkeypatch):
     """A hardcoded 165 with a TODO beside it, previously.
 
     Derived from one server timestamp so forty phones in a room agree rather
@@ -56,33 +67,33 @@ async def test_timer_remaining_is_derived_from_the_server_clock(seeded, db):
     started = datetime.now(timezone.utc) - timedelta(seconds=30)
     await db.execute(
         """INSERT INTO sessions (id, round_id, join_code, locked, started_at,
-                                 timer_seconds, current_pnm_started_at)
-           VALUES ($1, $2, 'TIMER2', false, NOW(), 180, $3)""",
-        session, seeded["round"], started,
+                                 current_pnm_id, timer_seconds, current_pnm_started_at)
+           VALUES ($1, $2, 'TIMER2', false, NOW(), $3, 180, $4)""",
+        session, seeded["round"], seeded["pnm_a"], started,
     )
-    row = await db.fetchrow(
-        "SELECT timer_seconds, current_pnm_started_at FROM sessions WHERE id = $1", session
-    )
-    elapsed = (datetime.now(timezone.utc) - row["current_pnm_started_at"]).total_seconds()
-    remaining = max(0, int(row["timer_seconds"] - elapsed))
-    assert 145 <= remaining <= 152, remaining
+
+    current = await _current(db_manager, monkeypatch, session, seeded["user"])
+
+    assert current["timer_seconds"] == 180
+    # 150 on an idle machine. The floor allows a slow one half a minute, and
+    # still rules out a fixed number or a countdown from the session start.
+    assert 120 <= current["timer_remaining"] <= 150, current["timer_remaining"]
 
 
 @pytest.mark.asyncio
-async def test_timer_floors_at_zero_rather_than_going_negative(seeded, db):
+async def test_timer_floors_at_zero_rather_than_going_negative(seeded, db, db_manager, monkeypatch):
     session = uuid.uuid4()
     started = datetime.now(timezone.utc) - timedelta(seconds=600)
     await db.execute(
         """INSERT INTO sessions (id, round_id, join_code, locked, started_at,
-                                 timer_seconds, current_pnm_started_at)
-           VALUES ($1, $2, 'TIMER3', false, NOW(), 60, $3)""",
-        session, seeded["round"], started,
+                                 current_pnm_id, timer_seconds, current_pnm_started_at)
+           VALUES ($1, $2, 'TIMER3', false, NOW(), $3, 60, $4)""",
+        session, seeded["round"], seeded["pnm_a"], started,
     )
-    row = await db.fetchrow(
-        "SELECT timer_seconds, current_pnm_started_at FROM sessions WHERE id = $1", session
-    )
-    elapsed = (datetime.now(timezone.utc) - row["current_pnm_started_at"]).total_seconds()
-    assert max(0, int(row["timer_seconds"] - elapsed)) == 0
+
+    current = await _current(db_manager, monkeypatch, session, seeded["user"])
+
+    assert current["timer_remaining"] == 0
 
 
 @pytest.mark.asyncio

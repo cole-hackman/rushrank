@@ -53,7 +53,15 @@ function Card({
       className="absolute inset-0 select-none rounded-3xl border border-border bg-surface p-5 shadow-[0_30px_60px_-30px_rgba(10,10,10,0.25)]"
     >
       <div className="relative h-[280px] w-full overflow-hidden rounded-2xl bg-surface-muted">
-        <Image src={pnm.photo} alt={pnm.name} fill className="object-cover" />
+        {/* The deck is 320px wide at every breakpoint; less p-5 and the border
+            on both sides, the photo is 278px. */}
+        <Image
+          src={pnm.photo}
+          alt={pnm.name}
+          fill
+          sizes="278px"
+          className="object-cover"
+        />
         <motion.div
           style={{ opacity: upOpacity }}
           className="absolute left-4 top-4 rounded-md border-2 border-success px-2 py-1 text-sm font-semibold text-success"

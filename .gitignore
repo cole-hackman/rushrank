@@ -40,3 +40,9 @@ e2e/screens/
 e2e/report-*.json
 e2e/fixtures.json
 e2e/node_modules/
+
+# Private audit notes (local only, never commit to this public repo)
+.audit/
+
+# Virtualenv made by scripts/check.sh
+.venv-check/

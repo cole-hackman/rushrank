@@ -35,42 +35,22 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v4
+        with:
+          # Full history, so check.sh can compare migrations with origin/main.
+          fetch-depth: 0
 
       - name: Setup Python
         uses: actions/setup-python@v5
         with:
           python-version: "3.11"
 
-      # Install from the requirements file rather than a hand-maintained list,
-      # which had already drifted from python_server/requirements.txt.
-      - name: Install backend dependencies
-        run: |
-          python -m pip install --upgrade pip
-          pip install -r python_server/requirements.txt
-          pip install -r python_server/requirements-dev.txt
-
-      - name: Verify migrations apply to an empty database
-        run: |
-          psql "$TEST_DATABASE_URL" -c 'DROP DATABASE IF EXISTS migration_check;'
-          psql "$TEST_DATABASE_URL" -c 'CREATE DATABASE migration_check;'
-          for f in supabase/migrations/*.sql; do
-            echo "--- $f"
-            psql "${TEST_DATABASE_URL%/*}/migration_check" -v ON_ERROR_STOP=1 -q -f "$f"
-          done
-
-      - name: Unit tests
-        working-directory: python_server
-        run: pytest -q -m "not integration"
-
-      - name: Integration tests (real Postgres)
-        working-directory: python_server
-        run: pytest -q -m integration
+      # Installs dependencies, replays the migrations into an empty database and
+      # runs the unit and integration tests.
+      - name: Backend checks
+        run: bash scripts/check.sh backend
 
   frontend:
     runs-on: ubuntu-latest
-    defaults:
-      run:
-        working-directory: frontend
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -82,17 +62,6 @@ jobs:
           cache: "npm"
           cache-dependency-path: frontend/package-lock.json
 
-      - name: Install dependencies
-        run: npm ci
-
-      - name: Lint
-        run: npm run lint
-
-      - name: Typecheck
-        run: npm run typecheck
-
-      - name: Unit tests
-        run: npm run test
-
-      - name: Build
-        run: npm run build
+      # Install, lint, typecheck, unit tests and build.
+      - name: Frontend checks
+        run: bash scripts/check.sh frontend
