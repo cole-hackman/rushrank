@@ -590,6 +590,9 @@ async def public_intake(
         pnm_data.stage = PNMStage.PNM
     # A public form can never assign an owner.
     pnm_data.owner_user_id = None
+    # Nor a photo link: the form never sends one, and photos are added
+    # afterwards by a signed-in member through the upload routes.
+    pnm_data.photo_url = None
 
     answers = pnm_data.answers
     created = await pnm_service.create_pnm(PNMCreate(**pnm_data.model_dump(exclude={"answers"})), chapter_id)

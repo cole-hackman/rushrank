@@ -33,5 +33,7 @@ describe("font utilities", () => {
         .map((file) => path.join(dir, file))
     );
     expect(offenders).toEqual([]);
-  });
+    // Reads every source file from disk. On a busy machine that has gone past
+    // the default five seconds, so it gets a limit that fits what it does.
+  }, 30_000);
 });
