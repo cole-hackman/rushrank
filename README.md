@@ -191,9 +191,10 @@ review.
   does not share a budget; votes default to 60 a minute each. Public routes
   that need no sign-in are counted per IP address. The limits are env-tunable.
 - The backend rides Render's cheap tier, so the first request after an idle
-  spell can be slow. A keep-warm GitHub Action is in the repo but currently
-  switched off. Both services can report errors to Sentry, which stays off
-  unless a DSN is set; there are no metrics or alerting.
+  spell can be slow. A Cloudflare Worker in `tools/keep-warm` pings it every 10
+  minutes to prevent that. It is deployed by hand. Both services can report
+  errors to Sentry, which stays off unless a DSN is set; there are no metrics
+  or alerting.
 - Most unit tests mock the database. The schema-drift class of bug is caught
   by CI's migration-apply step and integration tests, not the unit suite.
 - Voting is attributable, not secret-ballot. An anonymous mode doesn't exist

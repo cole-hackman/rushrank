@@ -46,3 +46,6 @@ e2e/node_modules/
 
 # Virtualenv made by scripts/check.sh
 .venv-check/
+
+# Wrangler local state
+.wrangler/
