@@ -28,7 +28,7 @@ Recorded in `CLAUDE.md` before 2026-11-12 and copied here word for word; no date
 ## Landmines
 
 - Local branches ending `-old-history`, and any branch or checkout cut before the history rewrites of 2026-12-21 and 2026-12-25, must not be pushed or merged. Work from a fresh worktree of `origin/main`. (#25 to #27 were rewritten too and are on the new history.)
-- Production backend sleeps when idle: a cold request to `/health/db` took 20 to 40 s on 2026-12-25. The `Warm Backend` workflow is `disabled_manually` (checked 2026-12-25).
+- Production backend sleeps when idle: a cold request to `/health/db` took 20 to 40 s on 2026-12-25. The `tools/keep-warm` Cloudflare Worker keeps it awake once Cole deploys it; the `Warm Backend` workflow is off.
 - Untracked and local-only, never push to this public repo: `.audit/`, `CAPACITY_PLAYBOOK.md`, and local branch `wip/marketing-and-server-updates-2026-08-08` (unpushed on purpose; holds a private report).
 - `bash scripts/check.sh frontend` runs `npm ci` whenever the lockfile is newer than `node_modules`. In a worktree whose `node_modules` is a symlink to another checkout, that rewrites the other checkout's packages: run lint, typecheck, test and build by hand there.
 - Every merge to `main` deploys the frontend to production. For live voting over the socket the frontend and backend must both be on the new commit.

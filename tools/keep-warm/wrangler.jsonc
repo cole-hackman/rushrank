@@ -1,0 +1,11 @@
+{
+  "name": "rushrank-keep-warm",
+  "main": "index.js",
+  "compatibility_date": "2026-10-15",
+  // Render sleeps after 15 idle minutes, so every 10 leaves room for a late run.
+  "triggers": { "crons": ["*/10 * * * *"] },
+  // Nothing calls this Worker, so it gets no public address.
+  "workers_dev": false,
+  "preview_urls": false,
+  "observability": { "enabled": true }
+}
