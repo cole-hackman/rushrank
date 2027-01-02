@@ -315,6 +315,20 @@ const photo = (bytes = PNG) => {
   f.append("file", new Blob([bytes], { type: "image/png" }), "a.png");
   return f;
 };
+{
+  const op = "POST /public/chapters/{chapter_id}/intake-with-photo";
+  const form = (data, bytes) => {
+    const f = new FormData();
+    if (data) f.append("data", JSON.stringify(data));
+    if (bytes) f.append("file", new Blob([bytes], { type: "image/png" }), "a.png");
+    return f;
+  };
+  const who = { name: `E2E Contract Photo ${stamp}`, email: `contract-photo-${stamp}@example.com` };
+  const r = await t(op, "none", `/public/chapters/${C}/intake-with-photo`, { form: form(who, Buffer.from("not a photo")), expect: 200, note: "a bad photo still signs him up" });
+  if (!(r.json?.id && r.json?.photo_saved === false)) results.push({ op, as: "none", outcome: "FAIL", note: "a refused photo must be reported, not hidden", detail: r.text.slice(0, 200) });
+  await t(op, "none", `/public/chapters/${C}/intake-with-photo`, { form: form(null, PNG), expect: 400, note: "photo without details" });
+  await t(op, "none", `/public/chapters/${NOBODY}/intake-with-photo`, { form: form(who), expect: 404, note: "unknown chapter" });
+}
 await t("POST /pnms/{pnm_id}/upload-photo", "none", `/pnms/${P2}/upload-photo`, { form: photo(), expect: DENIED });
 await t("POST /pnms/{pnm_id}/upload-photo", "member", `/pnms/${P2}/upload-photo`, { form: photo(Buffer.from("not a photo")), expect: 400, note: "not a photo" });
 await t("POST /pnms/{pnm_id}/upload-photo", "member", `/pnms/${P2}/upload-photo`, { form: photo(), expect: 200, external: true, note: "Supabase Storage" });

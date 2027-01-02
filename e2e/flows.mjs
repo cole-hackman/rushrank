@@ -15,6 +15,7 @@
  *   8. The admin adds an intake question on Settings       (admin)
  *   8b. The public intake link asks it; the PNM page shows  (signed out,
  *       the answer                                           then member)
+ *   8c. The public intake form is sent with a photo        (signed out)
  *   9. The admin opens a round; a member votes in Open      (admin, member)
  *      Voting and moves on to the next PNM
  *
@@ -28,9 +29,8 @@
  * Exit code: 0 = nothing new, 1 = at least one new failure, 2 = guard refused.
  *
  * Not covered here, because it needs real email or Supabase Storage: the
- * signup wizard's magic link, invites, password reset, photo upload, and the
- * public /intake form (its inputs have no labels or placeholders to select
- * by). Those are manual steps in docs/reboot-2026-11/06-test-plan.md.
+ * signup wizard's magic link, invites, password reset and a photo really being
+ * stored. Those are manual steps in docs/reboot-2026-11/06-test-plan.md.
  */
 
 import { chromium } from "playwright";
@@ -334,6 +334,34 @@ await flow("8b. public intake asks the questions and the PNM page shows the answ
   await ctx.close();
   if (!shown || !label) return { ok: false, detail: `answer shown=${!!shown}, question shown=${label}` };
   return { ok: true, detail: "question offered publicly, answer stored, shown on the PNM page under its question" };
+});
+
+// 8c ------------------------------------------------ public intake with a photo
+await flow("8c. public intake with a photo signs him up once", async (sink) => {
+  const ctx = await ctxFor(null, true);
+  const page = await open(ctx, `/intake?chapter=${C}`, sink, "intake-photo");
+  const name = `E2E Photo ${stamp}`;
+  await page.getByLabel(/Full Name/).fill(name);
+  await page.getByLabel(/Email/).fill(`photo-${stamp}@example.com`);
+  await page.getByLabel(/Phone/).fill("5551234567");
+  await page.getByLabel(/Major/).fill("Biology");
+  await page.getByLabel(/Year/).selectOption({ index: 1 });
+  await page.getByLabel(/Hometown/).fill("Bend");
+  await page.getByRole("button", { name: /Next/ }).click();
+  const png = await page.screenshot();
+  await page.locator("#photo-upload").setInputFiles({ name: "me.png", mimeType: "image/png", buffer: png });
+  await page.getByAltText("Preview").waitFor();
+  await page.getByRole("button", { name: "Add PNM" }).click();
+  const done = await until(() => page.getByText("You're signed up").isVisible().catch(() => false), 15000);
+  const told = await page.getByText("Your photo was not saved").isVisible().catch(() => false);
+  await ctx.close();
+  const rows = sql(`select coalesce(photo_url,'') from pnms where chapter_id='${C}' and name='${name}'`);
+  if (!done) return { ok: false, detail: "no confirmation screen after submit" };
+  if (rows.length !== 1) return { ok: false, detail: `${rows.length} PNMs created, wanted 1` };
+  // Without Supabase Storage the photo cannot be kept; then the page has to say so.
+  const kept = Boolean(rows[0][0]);
+  if (kept === told) return { ok: false, detail: `photo kept=${kept}, but page said it was not=${told}` };
+  return { ok: true, detail: kept ? "one PNM, photo kept" : "one PNM; no storage here, and the page said the photo was not saved" };
 });
 
 // 9 ------------------------------------------------------------- open voting

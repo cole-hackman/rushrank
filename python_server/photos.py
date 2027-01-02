@@ -10,7 +10,10 @@ from __future__ import annotations
 import io
 import threading
 
+from fastapi import HTTPException, Request
 from PIL import Image, ImageOps
+from starlette.datastructures import FormData
+from starlette.formparsers import MultiPartException, MultiPartParser
 
 MAX_UPLOAD_BYTES = 8 * 1024 * 1024
 MAX_SIDE = 1600
@@ -30,6 +33,32 @@ class PhotoRejected(ValueError):
 
 class PhotoTooBig(PhotoRejected):
     """More bytes than MAX_UPLOAD_BYTES."""
+
+
+async def read_form(request: Request, max_bytes: int, max_field_bytes: int) -> FormData:
+    """A multipart form from a stranger, reading no more than max_bytes of it.
+
+    `request.form()` stores everything that is sent before the route can look
+    at the size. Here reading stops at the limit and what arrived so far is
+    returned, so the fields before an oversized file are still there.
+    """
+    if not request.headers.get("content-type", "").lower().startswith("multipart/form-data"):
+        raise HTTPException(status_code=400, detail="Send this as a form")
+
+    async def up_to_the_limit():
+        seen = 0
+        async for chunk in request.stream():
+            yield chunk
+            seen += len(chunk)
+            if seen > max_bytes:
+                return
+
+    parser = MultiPartParser(
+        request.headers, up_to_the_limit(), max_files=1, max_fields=5, max_part_size=max_field_bytes)
+    try:
+        return await parser.parse()
+    except MultiPartException as exc:
+        raise HTTPException(status_code=400, detail=exc.message) from exc
 
 
 def clean_photo(data: bytes) -> bytes:
