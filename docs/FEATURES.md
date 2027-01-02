@@ -63,7 +63,8 @@ everyone vote yet."
 
 **Mobile swipe interface.** Built for a phone in a dark chapter room, not a laptop.
 
-**Anonymous by design.** Brothers see the tally, not who voted which way.
+**Not a secret ballot.** Brothers see the tally, not who voted which way. Each vote is stored
+against the brother who cast it, and admins can see voting patterns by name.
 
 **Locking.** The chair can lock voting on a PNM so late votes don't drift the result after
 discussion has moved on.

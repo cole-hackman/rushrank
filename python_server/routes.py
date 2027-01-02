@@ -1722,20 +1722,32 @@ VOTE_SQL = f"""
                COUNT(*) FILTER (WHERE favorite) AS other_favorites
         FROM votes
         WHERE round_id = $1::uuid AND pnm_id = $2::uuid AND voter_user_id <> $3::uuid
-    ),
-    voters AS (
-        SELECT COUNT(DISTINCT voter_user_id) AS other_voters
-        FROM votes WHERE round_id = $1::uuid AND voter_user_id <> $3::uuid
     )
     SELECT ctx.status, ctx.is_member, ctx.in_round, ctx.session_id, ctx.locked, ctx.timed_out,
            ins.id AS vote_id, ins.value, ins.favorite, ins.voted_at,
-           others.other_yes, others.other_no, others.other_unknown, others.other_favorites,
-           voters.other_voters
+           others.other_yes, others.other_no, others.other_unknown, others.other_favorites
     FROM ctx
     LEFT JOIN ins ON true
     CROSS JOIN others
-    CROSS JOIN voters
 """
+
+# How far the room has got with one PNM: who can vote ($1 is the round), and how
+# many of them have voted on him ($2). Every screen that shows "votes in" reads
+# this, so the chair's bar, the projector and the waiting list agree. Observers
+# cannot vote, so they are in neither number.
+VOTES_IN_SQL = """
+    SELECT COUNT(v.voter_user_id) AS votes_collected, COUNT(*) AS total_voters
+    FROM voting_rounds vr
+    JOIN memberships m ON m.chapter_id = vr.chapter_id AND m.role <> 'observer'
+    LEFT JOIN votes v ON v.round_id = vr.id AND v.pnm_id = $2::uuid AND v.voter_user_id = m.user_id
+    WHERE vr.id = $1::uuid
+"""
+
+
+async def _votes_in(round_id: str, pnm_id: Optional[str]) -> Dict[str, int]:
+    row = await get_db().execute_one(VOTES_IN_SQL, round_id, pnm_id)
+    return {"votes_collected": row["votes_collected"], "total_voters": row["total_voters"]}
+
 
 async def _broadcast_vote(session_id: str, round_id: str, pnm_id: str) -> None:
     """Tell the room the count moved, with tallies read after this vote committed.
@@ -1746,13 +1758,14 @@ async def _broadcast_vote(session_id: str, round_id: str, pnm_id: str) -> None:
     last frame the room receives for a PNM always agrees with the database.
     """
     try:
-        row = await get_db().execute_one("""
-            SELECT COUNT(*) FILTER (WHERE pnm_id = $2::uuid AND value = 'YES') AS yes,
-                   COUNT(*) FILTER (WHERE pnm_id = $2::uuid AND value = 'NO') AS no,
-                   COUNT(*) FILTER (WHERE pnm_id = $2::uuid AND value = 'UNKNOWN') AS unknown,
-                   COUNT(*) FILTER (WHERE pnm_id = $2::uuid AND favorite) AS favorites,
-                   COUNT(DISTINCT voter_user_id) AS votes_collected
-            FROM votes WHERE round_id = $1::uuid
+        row = await get_db().execute_one(f"""
+            SELECT tallies.*, votes_in.votes_collected
+            FROM (SELECT COUNT(*) FILTER (WHERE value = 'YES') AS yes,
+                         COUNT(*) FILTER (WHERE value = 'NO') AS no,
+                         COUNT(*) FILTER (WHERE value = 'UNKNOWN') AS unknown,
+                         COUNT(*) FILTER (WHERE favorite) AS favorites
+                  FROM votes WHERE round_id = $1::uuid AND pnm_id = $2::uuid) tallies
+            CROSS JOIN ({VOTES_IN_SQL}) votes_in
         """, round_id, pnm_id)
         await ws_manager.broadcast_vote_cast(session_id, pnm_id, {
             "yes": row["yes"], "no": row["no"], "unknown": row["unknown"],
@@ -2523,7 +2536,6 @@ async def create_session(
         timer_seconds = int(raw_timer) if raw_timer not in (None, "", 0) else None
         if timer_seconds is not None and timer_seconds < 10:
             raise HTTPException(status_code=400, detail="timer_seconds must be at least 10")
-        anonymous = bool(payload.get("anonymous", False))
         
         await chapter_service.verify_admin_access(current_user["user_id"], chapter_id)
         
@@ -2584,23 +2596,16 @@ async def create_session(
         # Create session with first PNM set as current
         session_row = await db.execute_one("""
             INSERT INTO sessions (round_id, join_code, current_pnm_id, locked, started_at,
-                                  timer_seconds, anonymous, current_pnm_started_at)
-            VALUES ($1, $2, $3, false, NOW(), $4, $5, NOW())
+                                  timer_seconds, current_pnm_started_at)
+            VALUES ($1, $2, $3, false, NOW(), $4, NOW())
             RETURNING id, round_id, join_code, current_pnm_id, locked, started_at,
-                      timer_seconds, anonymous
-        """, round_id, join_code, first_pnm_id, timer_seconds, anonymous)
+                      timer_seconds
+        """, round_id, join_code, first_pnm_id, timer_seconds)
         
         if not session_row:
             raise HTTPException(status_code=500, detail="Failed to create session")
         
-        # Get votes collected (try new schema first, fallback to old)
-        votes_row = await db.execute_one("""
-            SELECT COUNT(DISTINCT voter_user_id) as votes_collected FROM votes WHERE round_id = $1
-        """, round_id)
-        
-        members_row = await db.execute_one("""
-            SELECT COUNT(*) as total_voters FROM memberships WHERE chapter_id = $1
-        """, chapter_id)
+        votes_in = await _votes_in(round_id, first_pnm_id)
         
         # Check if current user is admin/chair
         admin_check = await db.execute_one("""
@@ -2615,11 +2620,9 @@ async def create_session(
             "join_code": session_row["join_code"],
             "current_pnm_id": str(session_row["current_pnm_id"]) if session_row["current_pnm_id"] else None,
             "locked": session_row["locked"],
-            "votes_collected": votes_row["votes_collected"] if votes_row else 0,
-            "total_voters": members_row["total_voters"] if members_row else 0,
+            **votes_in,
             "is_chair": is_chair,
             "timer_seconds": session_row["timer_seconds"],
-            "anonymous": session_row["anonymous"],
         }
     except HTTPException:
         raise
@@ -2641,7 +2644,7 @@ async def join_session(
     
     session_row = await db.execute_one("""
         SELECT s.id, s.round_id, s.join_code, s.current_pnm_id, s.locked,
-               s.timer_seconds, s.anonymous, s.current_pnm_started_at,
+               s.timer_seconds, s.current_pnm_started_at,
                vr.chapter_id, vr.selected_pnm_ids
         FROM sessions s
         JOIN voting_rounds vr ON vr.id = s.round_id
@@ -2699,14 +2702,7 @@ async def join_session(
         for v in existing_votes
     }
     
-    # Get stats (try voter_user_id first, fallback to voter_id for old schema)
-    votes_row = await db.execute_one("""
-        SELECT COUNT(DISTINCT voter_user_id) as votes_collected FROM votes WHERE round_id = $1
-    """, round_id)
-    
-    members_row = await db.execute_one("""
-        SELECT COUNT(*) as total_voters FROM memberships WHERE chapter_id = $1
-    """, chapter_id)
+    votes_in = await _votes_in(round_id, current_pnm_id)
     
     # Check if current user is admin/chair
     admin_check = await db.execute_one("""
@@ -2723,14 +2719,9 @@ async def join_session(
         "current_pnm": current_pnm,
         "pnm_ids": [str(pid) for pid in pnm_ids],
         "locked": session_row["locked"],
-        "votes_collected": votes_row["votes_collected"] if votes_row else 0,
-        "total_voters": members_row["total_voters"] if members_row else 0,
+        **votes_in,
         "is_chair": is_chair,
         "timer_seconds": session_row["timer_seconds"],
-        "anonymous": session_row["anonymous"],
-        # A voter always sees their own votes -- anonymity hides identities from
-        # *other* members, which is enforced at the read boundary by
-        # v_votes_public wherever cross-voter data is exposed.
         "user_votes": user_votes
     }
 
@@ -2753,7 +2744,7 @@ async def get_active_session(
     
     session_row = await db.execute_one("""
         SELECT s.id, s.round_id, s.join_code, s.current_pnm_id, s.locked,
-               s.timer_seconds, s.anonymous
+               s.timer_seconds
         FROM sessions s
         JOIN voting_rounds vr ON vr.id = s.round_id
         WHERE vr.chapter_id = $1 AND s.ended_at IS NULL
@@ -2763,14 +2754,7 @@ async def get_active_session(
     if not session_row:
         return None
     
-    votes_row = await db.execute_one("""
-        SELECT COUNT(DISTINCT voter_user_id) as votes_collected FROM votes WHERE round_id = $1
-    """, str(session_row["round_id"]))
-
-
-    members_row = await db.execute_one("""
-        SELECT COUNT(*) as total_voters FROM memberships WHERE chapter_id = $1
-    """, chapter_id)
+    votes_in = await _votes_in(str(session_row["round_id"]), session_row["current_pnm_id"])
     
     # Check if current user is admin/chair
     admin_check = await db.execute_one("""
@@ -2785,11 +2769,9 @@ async def get_active_session(
         "join_code": session_row["join_code"],
         "current_pnm_id": str(session_row["current_pnm_id"]) if session_row["current_pnm_id"] else None,
         "locked": session_row["locked"],
-        "votes_collected": votes_row["votes_collected"] if votes_row else 0,
-        "total_voters": members_row["total_voters"] if members_row else 0,
+        **votes_in,
         "is_chair": is_chair,
         "timer_seconds": session_row["timer_seconds"],
-        "anonymous": session_row["anonymous"],
     }
 
 @router.post("/sessions/{session_id}/lock")
@@ -2986,11 +2968,7 @@ async def get_session_current(
     # Get session and verify access
     session_row = await db.execute_one("""
         SELECT s.id, s.round_id, s.current_pnm_id, s.locked, s.timer_seconds,
-               s.current_pnm_started_at, vr.chapter_id, vr.selected_pnm_ids,
-               (SELECT COUNT(*) FROM votes v
-                 WHERE v.round_id = s.round_id AND v.pnm_id = s.current_pnm_id) AS current_votes,
-               (SELECT COUNT(*) FROM memberships m
-                 WHERE m.chapter_id = vr.chapter_id AND m.role <> 'observer') AS eligible_voters
+               s.current_pnm_started_at, vr.chapter_id, vr.selected_pnm_ids
         FROM sessions s
         JOIN voting_rounds vr ON vr.id = s.round_id
         WHERE s.id = $1 AND s.ended_at IS NULL
@@ -3006,16 +2984,11 @@ async def get_session_current(
     # websocket on every vote, but the 5s fallback poll is what runs whenever the
     # socket is down -- and without this the bar froze at its last websocket
     # value (or at session creation, if the socket never connected at all).
-    voters_row = await db.execute_one("""
-        SELECT COUNT(DISTINCT voter_user_id) as votes_collected
-        FROM votes WHERE round_id = $1
-    """, str(session_row["round_id"]))
-    votes_collected = voters_row["votes_collected"] if voters_row else 0
-
     current_pnm_id = str(session_row["current_pnm_id"]) if session_row["current_pnm_id"] else None
+    votes_in = await _votes_in(str(session_row["round_id"]), current_pnm_id)
     
     if not current_pnm_id:
-        return {"pnm": None, "locked": session_row["locked"], "votes_collected": votes_collected}
+        return {"pnm": None, "locked": session_row["locked"], **votes_in}
     
     # Get PNM details with tags
     pnm_row = await db.execute_one("""
@@ -3029,7 +3002,7 @@ async def get_session_current(
     """, current_pnm_id)
     
     if not pnm_row:
-        return {"pnm": None, "locked": session_row["locked"], "votes_collected": votes_collected}
+        return {"pnm": None, "locked": session_row["locked"], **votes_in}
     
     timer_remaining = None
     if session_row["timer_seconds"] and session_row["current_pnm_started_at"]:
@@ -3042,8 +3015,8 @@ async def get_session_current(
     return {
         # How many votes are in for the PNM on screen, out of how many members
         # could vote. The projector view shows this; it never shows the split.
-        "current_votes": session_row["current_votes"],
-        "eligible_voters": session_row["eligible_voters"],
+        "current_votes": votes_in["votes_collected"],
+        "eligible_voters": votes_in["total_voters"],
         "position": position + 1 if position is not None else None,
         "total": len(order),
         # So each phone can fetch the next photo before the chair advances.
@@ -3061,7 +3034,7 @@ async def get_session_current(
         "locked": session_row["locked"],
         "timer_seconds": session_row["timer_seconds"],
         "timer_remaining": timer_remaining,
-        "votes_collected": votes_collected,
+        **votes_in,
     }
 
 async def _next_photo_url(order: List[str], current_pnm_id: Optional[str]) -> Optional[str]:

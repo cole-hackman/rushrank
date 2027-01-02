@@ -217,3 +217,57 @@ async def test_a_vote_and_a_star_sent_together_are_both_kept(fresh_db_url, first
         await a.execute("DELETE FROM chapters WHERE id = $1", chapter)
         await a.execute("DELETE FROM users WHERE id = $1", voter)
         await a.close()
+
+
+async def _every_count(seeded, room, who):
+    """(votes in, voters) as each endpoint that reports them sees the room."""
+    sid, as_user = str(room["session"]), user(who)
+    current = await routes.get_session_current(sid, current_user=as_user)
+    joined = await routes.join_session({"join_code": "ROOM01"}, current_user=as_user)
+    active = await routes.get_active_session(current_user=as_user)
+    waiting = await routes.get_session_waiting(sid, current_user=as_user)
+    assert current["votes_collected"] == current["current_votes"]
+    return {
+        (current["votes_collected"], current["eligible_voters"]),
+        (joined["votes_collected"], joined["total_voters"]),
+        (active["votes_collected"], active["total_voters"]),
+        (waiting["voted"], waiting["voted"] + len(waiting["waiting"])),
+    }
+
+
+@pytest.mark.asyncio
+async def test_progress_counts_votes_on_the_pnm_on_screen_and_starts_again_on_the_next(seeded, room, wired, db):
+    admin = seeded["user"]
+    assert await _every_count(seeded, room, admin) == {(0, 2)}
+    await vote(seeded, admin, choice="YES")
+    await vote(seeded, room["member"], choice="NO")
+    assert await _every_count(seeded, room, admin) == {(2, 2)}
+
+    await routes.advance_session(str(room["session"]), current_user=user(admin))
+    assert await _every_count(seeded, room, admin) == {(0, 2)}
+    await vote(seeded, admin, pnm_key="pnm_b", choice="YES")
+    assert await _every_count(seeded, room, admin) == {(1, 2)}
+    casts = [m for m in wired if m["type"] == "vote_cast"]
+    assert casts[-1]["tallies"]["votes_collected"] == 1
+
+
+@pytest.mark.asyncio
+async def test_an_observer_never_counts_towards_progress(seeded, room, wired, db):
+    await vote(seeded, seeded["user"], choice="YES")
+    # However the row got there, e.g. a member made an observer mid-session.
+    await vote(seeded, room["observer"], choice="NO")
+    assert await _every_count(seeded, room, seeded["user"]) == {(1, 2)}
+    casts = [m for m in wired if m["type"] == "vote_cast"]
+    assert casts[-1]["tallies"]["votes_collected"] == 1
+
+
+@pytest.mark.asyncio
+async def test_a_session_never_claims_to_be_anonymous(seeded, wired, db):
+    made = await routes.create_session(
+        {"chapter_id": str(seeded["chapter"]), "anonymous": True}, current_user=user(seeded["user"]))
+    assert await db.fetchval("SELECT anonymous FROM sessions WHERE id = $1", uuid.UUID(made["id"])) is False
+    joined = await routes.join_session({"join_code": made["join_code"]}, current_user=user(seeded["user"]))
+    active = await routes.get_active_session(current_user=user(seeded["user"]))
+    for body in (made, joined, active):
+        assert "anonymous" not in body
+    assert (made["votes_collected"], made["total_voters"]) == (0, 1)

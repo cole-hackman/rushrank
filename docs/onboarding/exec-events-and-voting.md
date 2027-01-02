@@ -104,7 +104,7 @@ Each screen shows **Live** when it is connected. **Polling** means that phone is
 For each PNM:
 
 1. Brothers vote **Yes**, **No** or **Don't Know**, by tapping or by swiping (right for Yes, left for No, up for Don't Know). They can change their vote while the PNM is on screen.
-2. Watch **Votes Collected**. It counts brothers who have voted so far in the session, out of everyone in the chapter.
+2. Watch **Votes Collected**. It counts brothers who have voted on the PNM on screen, out of everyone who can vote, and starts again at 0 for each PNM.
 3. To stop voting on this PNM, choose **Lock Voting**. Brothers' buttons grey out and late votes are refused. **Unlock Voting** reopens it.
 4. Choose **Next PNM**. Every phone moves to the next person.
 
@@ -221,7 +221,7 @@ Each PNM in the **Bid** column has a dropdown: **Not sent**, **Offered**, **Acce
 
 | Problem | What to do |
 |---|---|
-| **"Anonymous votes" does nothing.** The box adds an "Anonymous" badge only. Votes are stored against each brother, and admins can still see each brother's voting pattern on Analytics. | Do not tell the chapter a session is anonymous. |
+| **Voting is not anonymous.** Votes are stored against each brother, and admins can see each brother's voting pattern on Analytics. | Say so if anyone asks. |
 | **The timer does not do anything at zero,** and on brothers' phones it does not restart when you move to the next PNM. | Treat it as a guide for the chair. Lock by hand. |
 | **A session always includes the whole active roster.** It ignores the new round created by a cut. | Tick "Also archive…" when you cut, or archive by hand first. |
 | **You cannot see who has not voted,** only how many have. | Ask the room. |

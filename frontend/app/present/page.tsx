@@ -103,7 +103,7 @@ function PresentScreen() {
     },
     onVoteCast: (pnmId, tallies) => {
       if (!tallies) return;
-      const votes = tallies.yes + tallies.no + tallies.unknown;
+      const votes = tallies.votes_collected ?? tallies.yes + tallies.no + tallies.unknown;
       setCurrent((prev) => (prev?.pnm?.id === pnmId ? { ...prev, current_votes: votes } : prev));
     },
     onLockChange: (locked) => {
