@@ -223,6 +223,15 @@ await t("GET /pnms/{pnm_id}", "member", `/pnms/${P}`, { expect: 200 });
 await t("GET /pnms/{pnm_id}", "member", `/pnms/${NOBODY}`, { expect: 404, note: "unknown PNM" });
 await t("PUT /pnms/{pnm_id}", "none", `/pnms/${P2}`, { body: { name: "x" }, expect: DENIED });
 await t("PUT /pnms/{pnm_id}", "member", `/pnms/${P2}`, { body: { name: `E2E alpha ${stamp} edited`, major: "Edited" }, expect: 200 });
+await t("PATCH /pnms/{pnm_id}", "none", `/pnms/${P2}`, { body: { major: "x" }, expect: DENIED });
+await t("PATCH /pnms/{pnm_id}", "member", `/pnms/${P2}`, { body: { name: " " }, expect: 400, note: "blank name" });
+{
+  const r = await t("PATCH /pnms/{pnm_id}", "member", `/pnms/${P2}`, { body: { hometown: "Bend, OR" }, expect: 200 });
+  if (r.json?.pnm?.hometown !== "Bend, OR" || r.json?.pnm?.major !== "Edited") {
+    results.push({ op: "PATCH /pnms/{pnm_id}", as: "member", outcome: "FAIL", detail: "changed a field that was not sent" });
+    console.log("  FAIL PATCH /pnms/{pnm_id} changed a field that was not sent");
+  }
+}
 await t("GET /pnms/{pnm_id}/qr", "none", `/pnms/${P}/qr`, { expect: DENIED });
 await t("GET /pnms/{pnm_id}/qr", "member", `/pnms/${P2}/qr`, { expect: 200, external: true, note: "may upload to Supabase Storage" });
 await t("GET /pnms/{pnm_id}/share-card", "none", `/pnms/${P}/share-card`, { expect: DENIED });
@@ -300,12 +309,14 @@ await t("POST /pnms/import", "member", `/pnms/import?chapter_id=${C}&dry_run=tru
 // Uploads and cards: Supabase Storage, so only the gates are checked.
 await t("POST /pnms/upload-url", "none", "/pnms/upload-url", { body: { pnm_id: P2, filename: "a.jpg" }, expect: DENIED });
 await t("POST /pnms/upload-url", "member", "/pnms/upload-url", { body: { pnm_id: P2, filename: "a.jpg" }, expect: 200, external: true, note: "Supabase Storage" });
-const photo = () => {
+const PNG = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==", "base64");
+const photo = (bytes = PNG) => {
   const f = new FormData();
-  f.append("file", new Blob([new Uint8Array([0xff, 0xd8, 0xff, 0xd9])], { type: "image/jpeg" }), "a.jpg");
+  f.append("file", new Blob([bytes], { type: "image/png" }), "a.png");
   return f;
 };
 await t("POST /pnms/{pnm_id}/upload-photo", "none", `/pnms/${P2}/upload-photo`, { form: photo(), expect: DENIED });
+await t("POST /pnms/{pnm_id}/upload-photo", "member", `/pnms/${P2}/upload-photo`, { form: photo(Buffer.from("not a photo")), expect: 400, note: "not a photo" });
 await t("POST /pnms/{pnm_id}/upload-photo", "member", `/pnms/${P2}/upload-photo`, { form: photo(), expect: 200, external: true, note: "Supabase Storage" });
 await t("POST /exports/pnm-card/{pnm_id}", "none", `/exports/pnm-card/${P}`, { expect: DENIED });
 await t("POST /exports/pnm-card/{pnm_id}", "member", `/exports/pnm-card/${P}`, { expect: 200, external: true, note: "Supabase Storage; 502 expected locally" });
@@ -662,6 +673,7 @@ await t("DELETE /chapters/me/bid-list/lock", "admin", "/chapters/me/bid-list/loc
     }
     await t("GET /rounds", "other", `/rounds?chapter_id=${C}`, { expect: 403, note: "another chapter's rounds" });
     await t("GET /pnms/{pnm_id}", "other", `/pnms/${P}`, { expect: [403, 404], note: "another chapter's PNM" });
+    await t("PATCH /pnms/{pnm_id}", "other", `/pnms/${P}`, { body: { major: "x" }, expect: [403, 404], note: "another chapter's PNM" });
     await t("GET /rounds/{round_id}/results", "other", `/rounds/${R}/results`, { expect: [403, 404], note: "another chapter's results" });
   }
 }

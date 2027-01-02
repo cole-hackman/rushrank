@@ -68,6 +68,19 @@ class PNMCreate(BaseModel):
     fun_fact: Optional[str] = None
     chick_fil_a_order: Optional[str] = None
 
+class PNMUpdate(BaseModel):
+    """Details edited on a PNM's page. Only the fields that were sent change.
+
+    Checked in the route rather than here, so a refusal is a sentence.
+    """
+    name: Optional[str] = None
+    email: Optional[str] = None
+    phone: Optional[str] = None
+    major: Optional[str] = None
+    hometown: Optional[str] = None
+    year: Optional[str] = None
+    fun_fact: Optional[str] = None
+
 class PNM(BaseModel):
     # Every optional field carries an explicit `= None`. In Pydantic v2,
     # `Optional[str]` WITHOUT a default is required-but-nullable, so omitting a

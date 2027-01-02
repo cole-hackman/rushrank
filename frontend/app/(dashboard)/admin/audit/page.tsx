@@ -48,6 +48,7 @@ const ACTIONS: Record<string, { label: string; icon: React.ReactNode; tone: stri
   "round.cutoff": { label: "Made cuts", icon: <FeatherScissors />, tone: "text-error-600" },
   "pnm.import": { label: "Imported a roster", icon: <FeatherUpload />, tone: "text-brand-600" },
   "pnm.bulk_archive": { label: "Archived PNMs", icon: <FeatherArchive />, tone: "text-warning-600" },
+  "pnm.update": { label: "Edited a PNM", icon: <FeatherFileText />, tone: "text-brand-600" },
   "pnm.delete": { label: "Deleted a PNM", icon: <FeatherTrash2 />, tone: "text-error-600" },
   "membership.role_change": { label: "Changed a role", icon: <FeatherShield />, tone: "text-warning-600" },
   "bid_list.finalize": { label: "Finalized the bid list", icon: <FeatherListChecks />, tone: "text-success-700" },
@@ -232,6 +233,10 @@ function describe(entry: AuditEntry): string | null {
   }
   if (action === "pnm.bulk_archive") {
     return `${after?.count ?? 0} PNM(s) ${after?.archived ? "archived" : "restored"}`;
+  }
+  if (action === "pnm.update") {
+    const fields = (after?.fields ?? []).map((f: string) => (f === "fun_fact" ? "celebrity crush" : f));
+    return `${after?.name ?? "A PNM"}: ${fields.join(", ")}`;
   }
   if (action === "pnm.delete") {
     return before?.name ? `${before.name}${before.email ? ` (${before.email})` : ""}` : null;

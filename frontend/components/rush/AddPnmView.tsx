@@ -1,7 +1,7 @@
 "use client";
 import { useRef, useState, useEffect } from "react";
-import { api, API_BASE } from "@/lib/api";
-import { getAccessToken } from "@/lib/auth";
+import { api } from "@/lib/api";
+import { uploadPnmPhoto } from "@/lib/photo";
 import { useToast } from "@/components/ToastProvider";
 import { Label } from "@/components/ui/ui/label";
 import { Input } from "@/components/ui/ui/input";
@@ -221,26 +221,13 @@ export function AddPnmView({ onBack }: AddPnmViewProps) {
       // Photo upload
       if (file) {
         try {
-          const formData = new FormData();
-          formData.append("file", file);
-
-          const token = await getAccessToken();
-          const res = await fetch(`${API_BASE}/pnms/${pnmId}/upload-photo`, {
-            method: "POST",
-            body: formData,
-            headers: token ? { Authorization: `Bearer ${token}` } : {}
-          });
-
-          if (!res.ok) {
-            const text = await res.text();
-            console.error("Photo upload failed:", text);
-            toast({ title: "Photo upload failed", description: "PNM was added but photo failed to upload" });
-          } else {
-            console.log("Photo uploaded successfully via proxy");
-          }
+          await uploadPnmPhoto(pnmId, file);
         } catch (photoError: any) {
           console.error("Photo upload error:", photoError);
-          toast({ title: "Photo upload error", description: "PNM was added but photo failed to upload" });
+          toast({
+            title: "Photo not saved",
+            description: `${photoError?.message ?? ""} He was added; add the photo from his page.`.trim(),
+          });
         }
       }
 

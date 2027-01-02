@@ -64,6 +64,10 @@ This matters. It tells the rush chair which PNMs nobody has spoken to yet, and i
 3. Tick **Post anonymously** if you do not want your name shown to other brothers.
 4. Tap **Post Comment**.
 
+### Fix a detail or a photo
+
+On the PNM's page, tap **Edit** to correct their details, or **Add photo** / **Change photo** under the picture.
+
 The PNM's page also shows **Who's met him** and which events they attended.
 
 ### Before rush: the pipeline
