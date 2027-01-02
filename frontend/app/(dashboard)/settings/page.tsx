@@ -42,9 +42,6 @@ export default function SettingsPage() {
   const [questions, setQuestions] = useState<QuestionField[]>([]);
   const [newQuestion, setNewQuestion] = useState({ text: "", type: "text", required: false });
 
-  // Export graphics state
-  const [exportingGraphics, setExportingGraphics] = useState(false);
-
   useEffect(() => {
     loadData();
   }, []);
@@ -228,78 +225,6 @@ export default function SettingsPage() {
             >
               Analytics
             </Button>
-          </div>
-        </div>
-
-        {/* Export PNM Graphics */}
-        <div className="flex w-full flex-col items-start gap-4 rounded-md border border-solid border-neutral-border bg-white px-6 py-6 shadow-sm">
-          <div className="flex w-full items-center justify-between">
-            <div className="flex flex-col items-start gap-1">
-              <span className="text-heading-2 font-heading-2 text-default-font">
-                Export PNM Graphics
-              </span>
-              <span className="text-body font-body text-subtext-color">
-                Generate Instagram-ready graphics for all PNMs (1080×1350 portrait)
-              </span>
-            </div>
-          </div>
-          <div className="flex h-px w-full flex-none flex-col items-center gap-2 bg-neutral-border" />
-          <div className="flex w-full items-center gap-4">
-            <Button
-              variant="brand-primary"
-              onClick={async () => {
-                if (!chapterId) {
-                  toast({ title: "Error", description: "No chapter found" });
-                  return;
-                }
-                setExportingGraphics(true);
-                try {
-                  const result = await api<{ url: string; message: string }>(
-                    "/exports/pnm-cards/bulk",
-                    {
-                      method: "POST",
-                      body: { chapter_id: chapterId },
-                      timeout: 120000, // 2 minute timeout for large exports
-                    }
-                  );
-                  if (result.url) {
-                    // Trigger download
-                    const link = document.createElement("a");
-                    link.href = result.url;
-                    link.download = `pnm_graphics_${new Date().toISOString().split("T")[0]}.zip`;
-                    document.body.appendChild(link);
-                    link.click();
-                    document.body.removeChild(link);
-                    toast({
-                      title: "Export Complete",
-                      description: "ZIP file download started",
-                    });
-                  }
-                } catch (e: any) {
-                  toast({
-                    title: "Export Failed",
-                    description: e?.message || "Failed to generate graphics",
-                  });
-                } finally {
-                  setExportingGraphics(false);
-                }
-              }}
-              disabled={exportingGraphics || !chapterId}
-            >
-              {exportingGraphics ? (
-                <>
-                  <span className="animate-spin mr-2">⏳</span>
-                  Generating...
-                </>
-              ) : (
-                "Export All PNM Graphics"
-              )}
-            </Button>
-            {exportingGraphics && (
-              <span className="text-caption font-caption text-subtext-color">
-                This may take a minute for large chapters...
-              </span>
-            )}
           </div>
         </div>
 

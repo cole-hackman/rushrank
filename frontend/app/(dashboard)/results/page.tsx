@@ -34,6 +34,7 @@ import { TextField } from "@/ui/components/TextField";
 import { Checkbox } from "@/ui/components/Checkbox";
 import { Avatar } from "@/ui/components/Avatar";
 import { cn } from "@/lib/utils";
+import { exportRoundResults } from "@/lib/export";
 import { useMyRole } from "@/hooks/useMyRole";
 
 type Round = { id: string; created_at: string; name?: string };
@@ -55,6 +56,7 @@ type SortKey = "rank" | "name" | "yes_percentage" | "favorites";
 export default function ResultsPage() {
   const { isAdmin } = useMyRole();
   const router = useRouter();
+  const [exporting, setExporting] = useState(false);
   const searchParams = useSearchParams();
   const { toast } = useToast();
   
@@ -165,9 +167,16 @@ export default function ResultsPage() {
     }
   };
 
-  const handleExport = () => {
+  const handleExport = async () => {
     if (!selectedRound) return;
-    router.push(`/exports?roundId=${selectedRound}`);
+    setExporting(true);
+    try {
+      await exportRoundResults(selectedRound);
+    } catch (e: any) {
+      toast({ title: "Export failed", description: e?.message });
+    } finally {
+      setExporting(false);
+    }
   };
 
   return (
@@ -182,8 +191,8 @@ export default function ResultsPage() {
       </div>
 
       <div className="flex w-full flex-wrap items-center gap-3">
-        <Button icon={<FeatherDownload />} onClick={handleExport} disabled={!selectedRound}>
-          Export CSV
+        <Button icon={<FeatherDownload />} onClick={handleExport} disabled={!selectedRound || exporting}>
+          {exporting ? "Exporting…" : "Export CSV"}
         </Button>
         {/* Cutting ends the round; the API allows it for admins only. */}
         {isAdmin && (

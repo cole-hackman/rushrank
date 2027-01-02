@@ -118,11 +118,6 @@ function IntakeForm() {
     if (!hometown.trim()) {
       newErrors.hometown = "Hometown is required";
     }
-    // Optional on the public form: it is a fun-fact prompt, not a reason to
-    // turn away a PNM standing in front of you.
-    if (!isPublicLink && !celebrityCrush.trim()) {
-      newErrors.celebrityCrush = "Celebrity Crush is required";
-    }
 
     // Validate questionnaire required fields
     questionnaireQuestions.forEach((q, idx) => {
@@ -156,7 +151,6 @@ function IntakeForm() {
     if (!major.trim()) return false;
     if (!year.trim()) return false;
     if (!hometown.trim()) return false;
-    if (!isPublicLink && !celebrityCrush.trim()) return false;
 
     // Check questionnaire required fields
     for (let idx = 0; idx < questionnaireQuestions.length; idx++) {
@@ -529,28 +523,15 @@ function IntakeForm() {
                   </LabelInputContainer>
 
                   <LabelInputContainer>
-                    <Label htmlFor="celebrityCrush">Celebrity Crush{isPublicLink ? "" : " *"}</Label>
+                    <Label htmlFor="celebrityCrush">Celebrity Crush (optional)</Label>
                     <Input
                       id="celebrityCrush"
                       placeholder=""
                       type="text"
                       value={celebrityCrush}
-                      onChange={(e) => {
-                        setCelebrityCrush(e.target.value);
-                        if (errors.celebrityCrush) setErrors({ ...errors, celebrityCrush: "" });
-                      }}
-                      className={cn(
-                        "h-12 text-base py-4",
-                        errors.celebrityCrush && "border-red-500 focus:border-red-500 focus:ring-red-500"
-                      )}
-                      required
+                      onChange={(e) => setCelebrityCrush(e.target.value)}
+                      className="h-12 text-base py-4"
                     />
-                    {errors.celebrityCrush && (
-                      <div className="flex items-center gap-1.5 text-red-600 text-sm mt-1">
-                        <AlertCircle className="h-4 w-4" />
-                        <span>{errors.celebrityCrush}</span>
-                      </div>
-                    )}
                   </LabelInputContainer>
                 </div>
 
