@@ -1,20 +1,25 @@
 "use client";
 
-import React, { useEffect, useMemo, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import { useParams } from "next/navigation";
 import {
   Book,
   Calendar,
+  Camera,
   Download,
   EyeOff,
   MapPin,
   MessageSquare,
+  Pencil,
   Users,
   Loader2,
 } from "lucide-react";
 import { api, API_BASE, getContacts, type ContactEntry, type ContactSummary, type Eligibility } from "@/lib/api";
 import { MetButton } from "@/components/pnm/MetButton";
 import { GpaCard } from "@/components/pnm/GpaCard";
+import { EditPnmModal } from "@/components/pnm/EditPnmModal";
+import { useMyRole } from "@/hooks/useMyRole";
+import { uploadPnmPhoto } from "@/lib/photo";
 import { useToast } from "@/components/ToastProvider";
 import { Breadcrumbs } from "@/ui/components/Breadcrumbs";
 import { Button } from "@/ui/components/Button";
@@ -32,6 +37,9 @@ type PNM = {
   major?: string | null;
   hometown?: string | null;
   year?: string | null;
+  email?: string | null;
+  phone?: string | null;
+  fun_fact?: string | null;
   tags?: string[];
   photo_url?: string | null;
   yes_percentage?: number;
@@ -85,6 +93,11 @@ export default function PNMProfilePage() {
   const [loading, setLoading] = useState(true);
   const [posting, setPosting] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const { role } = useMyRole();
+  const canEdit = role !== null && role !== "observer";
+  const [editing, setEditing] = useState(false);
+  const [uploading, setUploading] = useState(false);
+  const photoInputRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
     if (!id) return;
@@ -120,6 +133,22 @@ export default function PNMProfilePage() {
       toast({ title: "Failed to load PNM", description: message });
     } finally {
       setLoading(false);
+    }
+  };
+
+  const handlePhoto = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = ""; // so choosing the same file again still counts
+    if (!file || !pnm) return;
+    setUploading(true);
+    try {
+      const photo_url = await uploadPnmPhoto(pnm.id, file);
+      setPnm((current) => (current ? { ...current, photo_url } : current));
+      toast({ title: "Photo saved" });
+    } catch (err: any) {
+      toast({ title: "Photo not saved", description: err?.message });
+    } finally {
+      setUploading(false);
     }
   };
 
@@ -222,13 +251,28 @@ export default function PNMProfilePage() {
 
   return (
     <div className="flex h-full w-full flex-col gap-6">
+      {editing && (
+        <EditPnmModal
+          pnm={pnm}
+          onClose={() => setEditing(false)}
+          onSaved={() => {
+            setEditing(false);
+            loadProfile();
+          }}
+        />
+      )}
       <div className="flex items-center justify-between">
         <Breadcrumbs>
           <Breadcrumbs.Item>PNMs</Breadcrumbs.Item>
           <Breadcrumbs.Divider />
           <Breadcrumbs.Item active>{pnm.name}</Breadcrumbs.Item>
         </Breadcrumbs>
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center justify-end gap-2">
+          {canEdit && (
+            <Button variant="neutral-secondary" icon={<Pencil className="w-4 h-4" />} onClick={() => setEditing(true)}>
+              Edit
+            </Button>
+          )}
           <Button variant="neutral-secondary" icon={<Download className="w-4 h-4" />} onClick={handleExportGraphic}>
             Export Image
           </Button>
@@ -252,6 +296,27 @@ export default function PNMProfilePage() {
                 </div>
               )}
             </div>
+            {canEdit && (
+              <>
+                <input
+                  ref={photoInputRef}
+                  type="file"
+                  accept="image/*"
+                  className="hidden"
+                  aria-label="Photo file"
+                  onChange={handlePhoto}
+                />
+                <Button
+                  className="mt-3 w-full"
+                  variant="neutral-secondary"
+                  icon={<Camera className="h-4 w-4" />}
+                  disabled={uploading}
+                  onClick={() => photoInputRef.current?.click()}
+                >
+                  {uploading ? "Saving photo…" : pnm.photo_url ? "Change photo" : "Add photo"}
+                </Button>
+              </>
+            )}
             <div className="mt-4 space-y-2">
               <h2 className="text-2xl font-bold text-beta-navy">{pnm.name}</h2>
               <div className="space-y-1 text-sm text-beta-gray">

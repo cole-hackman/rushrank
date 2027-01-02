@@ -115,6 +115,12 @@ class ChapterService:
             logger.warning(f"Membership verification failed: user_id={user_id}, chapter_id={chapter_id}")
             raise HTTPException(status_code=403, detail="Access denied: You are not a member of this chapter")
     
+    async def verify_not_observer(self, user_id: str, chapter_id: str):
+        """Verify user is a member of the chapter who may change things in it"""
+        role = await self.get_user_role(chapter_id, user_id)
+        if role not in ("admin", "exec", "member"):
+            raise HTTPException(status_code=403, detail="Observers can look but not change anything")
+
     async def verify_admin_access(self, user_id: str, chapter_id: str):
         """Verify user is an admin of the chapter"""
         db = get_db()
@@ -1289,6 +1295,17 @@ class PNMService:
             }
             for r in rows
         ]
+
+    async def edit_details(self, pnm_id: str, changes: Dict[str, Any]) -> bool:
+        """Set only the given columns. Keys come from PNMUpdate, never from a caller."""
+        columns = [c for c in PNMUpdate.model_fields if c in changes]
+        if not columns:
+            return True
+        sets = ", ".join(f"{column} = ${i}" for i, column in enumerate(columns, start=2))
+        row = await get_db().execute_one(
+            f"UPDATE pnms SET {sets} WHERE id = $1 RETURNING id", pnm_id, *(changes[c] for c in columns)
+        )
+        return row is not None
 
     async def update_pnm(self, pnm_id: str, pnm_data: PNMCreate) -> PNM:
         """Update PNM"""
@@ -2771,33 +2788,44 @@ class UploadService:
         except Exception as e:
             raise HTTPException(status_code=500, detail=f"Signed upload error: {e}")
 
-    async def upload_pnm_photo(self, pnm_id: str, file_bytes: bytes, content_type: str, filename: str) -> str:
-        """Upload PNM photo directly via backend (bypasses client CORS)"""
+    def _photos(self):
+        """The photo bucket, and the public address everything in it starts with."""
         supabase_url = os.getenv("SUPABASE_URL")
         key = os.getenv("SUPABASE_SERVICE_ROLE_KEY")
         if not supabase_url or not key:
             raise HTTPException(status_code=500, detail="Supabase not configured")
-        
-        client = create_client(supabase_url, key)
-        path = f"pnm/{pnm_id}/{filename}"
-        
+        bucket = create_client(supabase_url, key).storage.from_("pnm-photos")
+        return bucket, f"{supabase_url.rstrip('/')}/storage/v1/object/public/pnm-photos/"
+
+    async def save_pnm_photo(self, pnm_id: str, jpeg: bytes) -> str:
+        """Store a photo from photos.clean_photo and return its public address.
+
+        The name is ours and new every time. The sender's own file name used to
+        be the address, so a replaced photo could keep showing the old picture.
+        """
+        path = f"pnm/{pnm_id}/{secrets.token_urlsafe(12)}.jpg"
         try:
-            # Upsert file
+            bucket, public = self._photos()
             # Synchronous client: keep its network call off the event loop.
-            res = await asyncio.to_thread(
-                client.storage.from_("pnm-photos").upload,
-                path,
-                file_bytes,
-                file_options={"content-type": content_type, "upsert": "true"},
-            )
-            
-            # Construct public URL
-            public_url = f"{supabase_url}/storage/v1/object/public/pnm-photos/{path}"
-            return public_url
-            
+            await asyncio.to_thread(bucket.upload, path, jpeg, file_options={"content-type": "image/jpeg"})
+        except HTTPException:
+            raise
         except Exception as e:
-            logger.error(f"Backend upload error: {e}")
-            raise HTTPException(status_code=500, detail=f"Upload failed: {str(e)}")
+            logger.error(f"Photo upload failed for PNM {pnm_id}: {e}")
+            raise HTTPException(status_code=502, detail="The photo could not be stored. Try again.")
+        return public + path
+
+    async def remove_pnm_photo(self, pnm_id: str, url: Optional[str]) -> None:
+        """Delete a photo that was replaced. Best effort; only from his own folder."""
+        try:
+            bucket, public = self._photos()
+            folder = f"{public}pnm/{pnm_id}/"
+            name = (url or "").removeprefix(folder)
+            if not url or not url.startswith(folder) or not name or "/" in name:
+                return
+            await asyncio.to_thread(bucket.remove, [f"pnm/{pnm_id}/{name}"])
+        except Exception as e:
+            logger.warning(f"Could not remove the old photo of PNM {pnm_id}: {e}")
 
 class InvitationService:
     """User invitation service - creates users and sends invitation emails"""

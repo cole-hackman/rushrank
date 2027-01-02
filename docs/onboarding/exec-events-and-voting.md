@@ -70,6 +70,8 @@ Tick rows to act on several at once:
 
 Click a name to open their page. Any member can:
 
+- Choose **Edit** to change their name, contact details, major, hometown, year or celebrity crush.
+- Choose **Add photo** or **Change photo**. JPEG, PNG and WebP photos work.
 - Choose **I've met him**. The **Who's met him** panel lists the brothers who have.
 - Post a note under **Notes & Comments**. Tick **Post anonymously** to hide your name from other brothers.
 - See which events the PNM attended, under **Attendance**.
@@ -212,7 +214,7 @@ Each PNM in the **Bid** column has a dropdown: **Not sent**, **Offered**, **Acce
 
 | Problem | What to do |
 |---|---|
-| **A PNM's page cannot be edited.** No changing details, tags or photo from there. | Tag from the roster with Bulk Tag. Photos can only be added when the PNM is created in Rush Mode. |
+| **Tags cannot be changed on a PNM's page.** | Tag from the roster with Bulk Tag. |
 | **"Yes Rate" always shows a dash and "Favorites" always shows 0** on a PNM's page. | Use the Results page. |
 | **Anonymous notes are not fully anonymous.** Your name is hidden on screen, but the note still carries your account id to other brothers' browsers. | Do not treat a note as private. |
 | **Brothers may appear as "A brother" or as an email address** in "Who's met him" and on notes. | None today. |

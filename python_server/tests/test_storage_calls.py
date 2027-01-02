@@ -17,6 +17,10 @@ class _Bucket:
         self.calls.append(("upload", path, data, file_options))
         return {"path": path}
 
+    def remove(self, paths):
+        self.calls.append(("remove", paths))
+        return []
+
     def create_signed_upload_url(self, path):
         time.sleep(0.3)
         self.calls.append(("sign", path))
@@ -77,15 +81,29 @@ async def test_qr_code_upload_leaves_the_loop_free(storage):
     assert ticks >= 5
 
 
-async def test_photo_upload_leaves_the_loop_free(storage):
-    result, ticks = await _ticks_while(
-        services.UploadService().upload_pnm_photo("pnm-1", b"jpeg-bytes", "image/jpeg", "me.jpg")
-    )
+PHOTOS = "https://project.test/storage/v1/object/public/pnm-photos"
 
-    assert result == "https://project.test/storage/v1/object/public/pnm-photos/pnm/pnm-1/me.jpg"
-    assert ("upload", "pnm/pnm-1/me.jpg", b"jpeg-bytes",
-            {"content-type": "image/jpeg", "upsert": "true"}) in storage
+
+async def test_photo_upload_leaves_the_loop_free_and_names_the_file_itself(storage):
+    service = services.UploadService()
+    first, ticks = await _ticks_while(service.save_pnm_photo("pnm-1", b"jpeg-bytes"))
+    second = await service.save_pnm_photo("pnm-1", b"jpeg-bytes")
+
     assert ticks >= 5
+    # A new address each time, so no phone keeps showing the old picture.
+    assert first != second
+    assert first.startswith(f"{PHOTOS}/pnm/pnm-1/") and first.endswith(".jpg")
+    path = first.removeprefix(f"{PHOTOS}/")
+    assert ("upload", path, b"jpeg-bytes", {"content-type": "image/jpeg"}) in storage
+
+
+async def test_only_this_pnms_own_old_photo_is_removed(storage):
+    service = services.UploadService()
+    await service.remove_pnm_photo("pnm-1", f"{PHOTOS}/pnm/pnm-1/old.jpg")
+    for url in (None, "", "https://elsewhere.test/a.jpg", f"{PHOTOS}/pnm/pnm-2/his.jpg",
+                f"{PHOTOS}/pnm/pnm-1/../pnm-2/his.jpg"):
+        await service.remove_pnm_photo("pnm-1", url)
+    assert [c for c in storage if c[0] == "remove"] == [("remove", ["pnm/pnm-1/old.jpg"])]
 
 
 async def test_signed_upload_url_leaves_the_loop_free(storage):

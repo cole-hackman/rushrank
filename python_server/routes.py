@@ -11,6 +11,7 @@ import string
 import asyncio
 import asyncpg
 import html
+import re
 from urllib.parse import quote
 import os
 from uuid import UUID
@@ -37,6 +38,7 @@ from .bid_list import BidListService
 from . import audit
 from .live_round import add_to_live_session
 from . import merge as merge_service
+from . import photos
 from .csv_import import parse_and_import
 from .rate_limit import limiter, get_ip_rate_limit_key, VOTE_RATE_LIMIT, AUTH_RATE_LIMIT, WRITE_RATE_LIMIT
 from .websocket import manager as ws_manager
@@ -1322,6 +1324,60 @@ async def update_pnm(
     await chapter_service.verify_membership(current_user["user_id"], pnm.chapter_id)
     return await pnm_service.update_pnm(pnm_id, pnm_data)
 
+_EMAIL_SHAPE = re.compile(r"[^@\s]+@[^@\s]+\.[^@\s]+")
+_MAX_DETAIL_LENGTH = 1000
+
+
+@router.patch("/pnms/{pnm_id}")
+async def edit_pnm(
+    pnm_id: str,
+    payload: PNMUpdate,
+    current_user: dict = Depends(get_current_user)
+):
+    """Edit a PNM's details (everyone but observers). Only the fields sent change.
+
+    Unlike PUT, which older clients still use and which replaces every field.
+    """
+    pnm = await pnm_service.get_pnm(pnm_id)
+    if not pnm:
+        raise HTTPException(status_code=404, detail="PNM not found")
+    await chapter_service.verify_not_observer(current_user["user_id"], pnm.chapter_id)
+
+    changes = {}
+    for field in payload.model_fields_set:
+        value = (getattr(payload, field) or "").strip() or None
+        if value and len(value) > _MAX_DETAIL_LENGTH:
+            raise HTTPException(status_code=400, detail=f"That {field.replace('_', ' ')} is too long")
+        if value != getattr(pnm, field):
+            changes[field] = value
+    if "name" in changes and not changes["name"]:
+        raise HTTPException(status_code=400, detail="A PNM needs a name")
+    email = changes.get("email")
+    if email and not _EMAIL_SHAPE.fullmatch(email):
+        raise HTTPException(status_code=400, detail="That email address does not look right")
+
+    if not await pnm_service.edit_details(pnm_id, changes):
+        raise HTTPException(status_code=404, detail="PNM not found")
+    if changes:
+        # Which fields, not what they said: the log is read by people who have
+        # no need of a PNM's old phone number.
+        await audit.record(
+            pnm.chapter_id, current_user["user_id"], "pnm.update",
+            entity_type="pnm", entity_id=pnm_id,
+            after={"name": changes.get("name", pnm.name), "fields": sorted(changes)},
+        )
+
+    warning = None
+    if email:
+        twin = await get_db().execute_one(
+            "SELECT name FROM pnms WHERE chapter_id = $1 AND id <> $2 AND email = $3 LIMIT 1",
+            pnm.chapter_id, pnm_id, email,
+        )
+        if twin:
+            warning = f"{twin['name']} has the same email. If they are the same person, an admin can merge them under Duplicates."
+    return {"pnm": await pnm_service.get_pnm(pnm_id), "warning": warning}
+
+
 @router.delete("/pnms/{pnm_id}", response_model=APIResponse)
 async def delete_pnm(
     pnm_id: str,
@@ -1484,47 +1540,32 @@ async def create_pnm_upload_url(
     await chapter_service.verify_membership(current_user["user_id"], pnm.chapter_id)
     return await upload_service.create_signed_upload_url(pnm_id, filename)
 
-@router.post("/pnms/{pnm_id}/upload-photo")
+@router.post("/pnms/{pnm_id}/upload-photo", response_model=PNM)
 async def upload_pnm_photo(
     pnm_id: str,
+    background_tasks: BackgroundTasks,
     file: UploadFile = File(...),
     current_user: dict = Depends(get_current_user)
 ):
-    """Upload PNM photo directly via backend"""
-    # Verify access
+    """Add or replace a PNM's photo (everyone but observers)"""
     pnm = await pnm_service.get_pnm(pnm_id)
     if not pnm:
         raise HTTPException(status_code=404, detail="PNM not found")
-    await chapter_service.verify_membership(current_user["user_id"], pnm.chapter_id)
-    
-    # Read file content
-    content = await file.read()
-    
-    # Upload
-    logger.info(f"Uploading photo for PNM {pnm_id}, size: {len(content)} bytes")
-    public_url = await upload_service.upload_pnm_photo(
-        pnm_id=pnm_id, 
-        file_bytes=content, 
-        content_type=file.content_type or "application/octet-stream", 
-        filename=file.filename
+    await chapter_service.verify_not_observer(current_user["user_id"], pnm.chapter_id)
+
+    try:
+        jpeg = await asyncio.to_thread(photos.clean_photo, await file.read(photos.MAX_UPLOAD_BYTES + 1))
+    except photos.PhotoRejected as e:
+        raise HTTPException(status_code=413 if isinstance(e, photos.PhotoTooBig) else 400, detail=str(e))
+
+    photo_url = await upload_service.save_pnm_photo(pnm_id, jpeg)
+    await get_db().execute_command("UPDATE pnms SET photo_url = $2 WHERE id = $1", pnm_id, photo_url)
+    await audit.record(
+        pnm.chapter_id, current_user["user_id"], "pnm.update",
+        entity_type="pnm", entity_id=pnm_id, after={"name": pnm.name, "fields": ["photo"]},
     )
-    
-    # Update PNM with new photo URL
-    # We must explicitly construct PNMCreate to keep existing data
-    # (Using empty values for required fields that aren't changing is risky if the model validates heavily,
-    # but currently PNMCreate is a Pydantic model. We should use existing values.)
-    update_data = PNMCreate(
-        name=pnm.name,
-        email=pnm.email,
-        phone=pnm.phone,
-        major=pnm.major,
-        hometown=pnm.hometown,
-        year=pnm.year,
-        photo_url=public_url,
-        tags=pnm.tags,
-        fun_fact=pnm.fun_fact
-    )
-    return await pnm_service.update_pnm(pnm_id, update_data)
+    background_tasks.add_task(upload_service.remove_pnm_photo, pnm_id, pnm.photo_url)
+    return pnm.model_copy(update={"photo_url": photo_url})
 
 # Notes endpoints
 @router.get("/pnms/{pnm_id}/notes", response_model=List[Note])
