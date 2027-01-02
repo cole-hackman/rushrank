@@ -7,7 +7,6 @@ import { Breadcrumbs } from "@/ui/components/Breadcrumbs";
 import { Button } from "@/ui/components/Button";
 import { IconButton } from "@/ui/components/IconButton";
 import { IconWithBackground } from "@/ui/components/IconWithBackground";
-import { Progress } from "@/ui/components/Progress";
 import { Table } from "@/ui/components/Table";
 import { TextField } from "@/ui/components/TextField";
 import { Dialog } from "@/ui/components/Dialog";
@@ -25,7 +24,6 @@ import { FeatherDownload } from "@subframe/core";
 import { FeatherDumbbell } from "@subframe/core";
 import { FeatherEdit } from "@subframe/core";
 import { FeatherEye } from "@subframe/core";
-import { FeatherFilter } from "@subframe/core";
 import { FeatherGamepad } from "@subframe/core";
 import { FeatherHome } from "@subframe/core";
 import { FeatherMapPin } from "@subframe/core";
@@ -53,7 +51,6 @@ type Event = {
 
 type EventWithAttendance = Event & {
   attendeeCount?: number;
-  capacity?: number;
 };
 
 function RushRankEventPage() {
@@ -76,9 +73,7 @@ function RushRankEventPage() {
     location: "",
     date: "",
     startTime: "",
-    endTime: "",
     description: "",
-    capacity: "",
   });
 
   // Handler for "Open Check-in" button
@@ -117,7 +112,6 @@ function RushRankEventPage() {
         const eventsWithAttendance = data.map((event: any) => ({
           ...event,
           attendeeCount: event.attendee_count || 0,
-          capacity: undefined, // TODO: Add capacity field to Event model if needed
         }));
         setEvents(eventsWithAttendance);
         
@@ -197,9 +191,7 @@ function RushRankEventPage() {
       location: event.location || "",
       date: dateStr,
       startTime: timeStr,
-      endTime: "", // Events don't have end time stored separately
       description: event.description || "",
-      capacity: "",
     });
     setShowCreateForm(true);
   };
@@ -215,11 +207,8 @@ function RushRankEventPage() {
     }
 
     try {
-      // Combine date and times into ISO datetime
+      // Combine date and time into ISO datetime
       const dateTime = new Date(`${createFormData.date}T${createFormData.startTime || "12:00"}`);
-      const endDateTime = createFormData.endTime
-        ? new Date(`${createFormData.date}T${createFormData.endTime}`)
-        : null;
 
       if (editingEvent) {
         // Update existing event
@@ -256,9 +245,7 @@ function RushRankEventPage() {
         location: "",
         date: "",
         startTime: "",
-        endTime: "",
         description: "",
-        capacity: "",
       });
       // Clear events cache to ensure fresh data
       clearEventsCache();
@@ -335,9 +322,7 @@ function RushRankEventPage() {
           location: "",
           date: "",
           startTime: "",
-          endTime: "",
           description: "",
-          capacity: "",
         });
       }
       
@@ -491,7 +476,7 @@ function RushRankEventPage() {
             </div>
           </div>
 
-          {/* Search and Filter */}
+          {/* Search */}
           <div className="flex w-full flex-col items-start gap-4">
             <div className="flex w-full items-center gap-4 mobile:flex-col mobile:flex-nowrap mobile:gap-4">
               <TextField
@@ -509,18 +494,6 @@ function RushRankEventPage() {
                   }
                 />
               </TextField>
-              <div className="flex items-center gap-2">
-                <Button
-                  variant="neutral-tertiary"
-                  icon={<FeatherFilter />}
-                  onClick={() => {
-                    // TODO: Implement filter dropdown
-                    toast({ title: "Filter", description: "Filter options coming soon" });
-                  }}
-                >
-                  Filter
-                </Button>
-              </div>
             </div>
           </div>
 
@@ -574,9 +547,6 @@ function RushRankEventPage() {
               >
                 {filteredEvents.map((event) => {
                   const status = getEventStatus(event);
-                  const attendancePercent = event.capacity
-                    ? Math.round(((event.attendeeCount || 0) / event.capacity) * 100)
-                    : 0;
                   return (
                     <Table.Row key={event.id}>
                       <Table.Cell>
@@ -603,23 +573,9 @@ function RushRankEventPage() {
                         </span>
                       </Table.Cell>
                       <Table.Cell>
-                        <div className="flex items-center gap-2">
-                          {event.capacity ? (
-                            <>
-                              <Progress
-                                className="h-auto w-16 flex-none"
-                                value={attendancePercent}
-                              />
-                              <span className="whitespace-nowrap text-body-bold font-body-bold text-default-font">
-                                {event.attendeeCount || 0}/{event.capacity}
-                              </span>
-                            </>
-                          ) : (
-                            <span className="whitespace-nowrap text-body-bold font-body-bold text-default-font">
-                              {event.attendeeCount || 0}
-                            </span>
-                          )}
-                        </div>
+                        <span className="whitespace-nowrap text-body-bold font-body-bold text-default-font">
+                          {event.attendeeCount || 0}
+                        </span>
                       </Table.Cell>
                       <Table.Cell>
                         <Badge variant={status.variant}>{status.label}</Badge>
@@ -680,9 +636,7 @@ function RushRankEventPage() {
                   location: "",
                   date: "",
                   startTime: "",
-                  endTime: "",
                   description: "",
-                  capacity: "",
                 });
               }
             }}>
@@ -757,20 +711,6 @@ function RushRankEventPage() {
                         }
                       />
                     </TextField>
-                    <TextField
-                      className="h-auto grow shrink-0 basis-0"
-                      label="End Time"
-                      helpText=""
-                      icon={<FeatherClock />}
-                    >
-                      <TextField.Input
-                        type="time"
-                        value={createFormData.endTime}
-                        onChange={(e: React.ChangeEvent<HTMLInputElement>) =>
-                          setCreateFormData({ ...createFormData, endTime: e.target.value })
-                        }
-                      />
-                    </TextField>
                   </div>
                   <TextField
                     className="h-auto w-full flex-none"
@@ -782,21 +722,6 @@ function RushRankEventPage() {
                       value={createFormData.description}
                       onChange={(e: React.ChangeEvent<HTMLInputElement>) =>
                         setCreateFormData({ ...createFormData, description: e.target.value })
-                      }
-                    />
-                  </TextField>
-                  <TextField
-                    className="h-auto w-full flex-none"
-                    label="Capacity Limit"
-                    helpText="Optional maximum number of attendees"
-                    icon={<FeatherUsers />}
-                  >
-                    <TextField.Input
-                      type="number"
-                      placeholder="e.g., 50"
-                      value={createFormData.capacity}
-                      onChange={(e: React.ChangeEvent<HTMLInputElement>) =>
-                        setCreateFormData({ ...createFormData, capacity: e.target.value })
                       }
                     />
                   </TextField>

@@ -1,11 +1,9 @@
 "use client";
 
 import React, { useEffect, useState, useMemo } from "react";
-import { useRouter } from "next/navigation";
-import { FeatherCheck } from "@subframe/core";
+import Link from "next/link";
 import { FeatherCopy } from "@subframe/core";
 import { FeatherEdit2 } from "@subframe/core";
-import { FeatherFilter } from "@subframe/core";
 import { FeatherMoreHorizontal } from "@subframe/core";
 import { FeatherPlus } from "@subframe/core";
 import { FeatherSearch } from "@subframe/core";
@@ -24,7 +22,6 @@ import { api, getChapterId } from "@/lib/api";
 import { useToast } from "@/components/ToastProvider";
 import { useConfirm } from "@/components/ConfirmProvider";
 import { TagForm } from "@/components/admin/TagForm";
-import { BulkTagModal } from "@/components/admin/BulkTagModal";
 import AdminProtected from "@/components/AdminProtected";
 
 type Tag = {
@@ -81,7 +78,6 @@ const getDescription = (label: string): string => {
 };
 
 export default function TagManagementPage() {
-  const router = useRouter();
   const { toast } = useToast();
   const confirm = useConfirm();
   const [chapterId, setChapterId] = useState<string | null>(null);
@@ -91,7 +87,6 @@ export default function TagManagementPage() {
   const [searchQuery, setSearchQuery] = useState("");
   const [editingTag, setEditingTag] = useState<Tag | null>(null);
   const [showCreateModal, setShowCreateModal] = useState(false);
-  const [showBulkModal, setShowBulkModal] = useState(false);
 
   useEffect(() => {
     (async () => {
@@ -208,11 +203,6 @@ export default function TagManagementPage() {
     }
   };
 
-  const handleApplyTag = (tagId: string) => {
-    // Navigate to PNMs page with tag filter
-    router.push(`/pnms?tag=${tagId}`);
-  };
-
   const filteredTags = useMemo(() => {
     if (!searchQuery.trim()) return tags;
     const query = searchQuery.toLowerCase();
@@ -243,6 +233,13 @@ export default function TagManagementPage() {
           </span>
           <span className="text-body font-body text-subtext-color">
             Organize and categorize PNMs with custom tags
+          </span>
+          <span className="text-body font-body text-subtext-color">
+            To tag people, tick them on the{" "}
+            <Link href="/pnms" className="font-body-bold text-brand-700 underline">
+              PNMs page
+            </Link>{" "}
+            and choose Bulk Tag.
           </span>
         </div>
 
@@ -296,7 +293,7 @@ export default function TagManagementPage() {
           </div>
         )}
 
-        {/* Search and Filter */}
+        {/* Search */}
         <div className="flex w-full items-center gap-4 border-b border-solid border-neutral-border pb-4">
           <div className="flex grow shrink-0 basis-0 items-center gap-2">
             <TextField
@@ -314,15 +311,6 @@ export default function TagManagementPage() {
               />
             </TextField>
           </div>
-          <Button
-            variant="neutral-secondary"
-            icon={<FeatherFilter />}
-            onClick={() => {
-              toast({ title: "Filter", description: "Filter functionality coming soon" });
-            }}
-          >
-            Filter
-          </Button>
         </div>
 
         {/* Tags Grid */}
@@ -407,54 +395,9 @@ export default function TagManagementPage() {
                       {tag.pnm_count || 0} PNM{tag.pnm_count !== 1 ? "s" : ""}
                     </span>
                   </div>
-                  <Button
-                    variant="neutral-tertiary"
-                    size="small"
-                    onClick={() => handleApplyTag(tag.id)}
-                  >
-                    Apply
-                  </Button>
                 </div>
               </div>
             ))}
-          </div>
-        )}
-
-        {/* Bulk Apply Tags */}
-        {tags.length > 0 && (
-          <div className="flex w-full flex-col items-start gap-4 rounded-md border border-solid border-neutral-border bg-white px-6 py-6 shadow-sm">
-            <div className="flex w-full items-center justify-between">
-              <div className="flex flex-col items-start gap-1">
-                <span className="text-heading-3 font-heading-3 text-default-font">
-                  Bulk Apply Tags
-                </span>
-                <span className="text-body font-body text-subtext-color">
-                  Apply multiple tags to selected PNMs at once
-                </span>
-              </div>
-              <Button
-                icon={<FeatherCheck />}
-                onClick={() => setShowBulkModal(true)}
-              >
-                Apply to Selected
-              </Button>
-            </div>
-            <div className="flex w-full items-center gap-2 flex-wrap">
-              {tags.slice(0, 6).map((tag) => (
-                <Badge
-                  key={tag.id}
-                  variant={getBadgeVariant(tag.color)}
-                  icon={<FeatherTag />}
-                >
-                  {tag.label}
-                </Badge>
-              ))}
-              {tags.length > 6 && (
-                <Badge variant="neutral">
-                  +{tags.length - 6} more
-                </Badge>
-              )}
-            </div>
           </div>
         )}
       </div>
@@ -500,20 +443,6 @@ export default function TagManagementPage() {
             />
           </div>
         </div>
-      )}
-
-      {/* Bulk Tag Modal */}
-      {showBulkModal && chapterId && (
-        <BulkTagModal
-          open={showBulkModal}
-          onClose={() => setShowBulkModal(false)}
-          selectedPnmIds={[]} // TODO: Get from PNMs page selection
-          chapterId={chapterId}
-          onComplete={() => {
-            loadTags();
-            loadTagStats();
-          }}
-        />
       )}
     </AdminProtected>
   );

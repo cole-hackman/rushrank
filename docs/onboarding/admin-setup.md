@@ -190,7 +190,6 @@ These do not work as you would expect today. Each has a workaround where one exi
 
 | Problem | What to do |
 |---|---|
-| On Tag Management, **Apply to Selected**, each tag's **Apply** button and **Filter** do nothing useful. | Tag from the **PNMs** page with **Bulk Tag**. |
 | **Bulk Tag is shown to members,** but only admins can use it. | Have an admin do the tagging. |
 
 ---

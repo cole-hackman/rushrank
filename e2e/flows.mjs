@@ -9,8 +9,11 @@
  *   2. The admin imports a CSV: preview, then commit       (admin)
  *   3. The admin creates an event                          (admin)
  *   4. A member checks a PNM in to that event              (member)
+ *   4b. A member adds a PNM in Rush Mode, skipping the       (member)
+ *       optional question
  *   5. A member posts a note and marks "I've met him"      (member)
  *   6. The admin previews round cuts without committing    (admin)
+ *   6b. Results export downloads the round that was picked  (member)
  *   7. The admin records a bid outcome                     (admin)
  *   8. The admin adds an intake question on Settings       (admin)
  *   8b. The public intake link asks it; the PNM page shows  (signed out,
@@ -34,7 +37,7 @@
  */
 
 import { chromium } from "playwright";
-import { writeFileSync } from "node:fs";
+import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { fixtures, signIn, watch, settle, sleep, APP, ROOT } from "./lib/harness.mjs";
 import { guard, sql, API } from "./guard.mjs";
@@ -212,6 +215,38 @@ await flow("4. member checks a PNM in", async (sink) => {
   return who === pnm.name ? { ok: true, detail: `checked in ${who}` } : { ok: false, detail: `checked in "${who}", expected "${pnm.name}"` };
 });
 
+await flow("4b. member adds a PNM in Rush Mode without the optional question", async (sink) => {
+  const ctx = await ctxFor(member, true);
+  const page = await open(ctx, "/rush", sink, "rush-add");
+  // Adding needs an active event, which Open Check-in normally picks.
+  await page.evaluate((id) => localStorage.setItem("rushapp_active_event_id", id), fx.event.id);
+  await page.reload();
+  const card = page.getByTestId("add-pnm-card");
+  await card.click();
+  const name = `E2E Rush ${stamp}`;
+  await page.fill("#name", name);
+  await page.fill("#email", `rush.${stamp}@example.test`);
+  await page.fill("#phone", "8055550142");
+  await page.fill("#major", "Physics");
+  await page.selectOption("#year", "2nd");
+  await page.fill("#hometown", "Testville");
+  const next = page.getByRole("button", { name: /^Next/ });
+  if (!(await next.isEnabled())) {
+    await ctx.close();
+    return { ok: false, detail: "Next is disabled with only the optional field left empty" };
+  }
+  await next.click();
+  await page.setInputFiles("#photo-upload", {
+    name: "face.png",
+    mimeType: "image/png",
+    buffer: Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==", "base64"),
+  });
+  await page.getByRole("button", { name: /^Add PNM$/ }).click();
+  const id = await until(() => one(`select id::text from pnms where chapter_id='${C}' and name='${name}'`));
+  await ctx.close();
+  return id ? { ok: true, detail: `pnm ${id}` } : { ok: false, detail: "no pnms row after submitting" };
+});
+
 // 5 ---------------------------------------------------------------- note + met
 await flow("5. member posts a note and marks met", async (sink) => {
   const pnm = fx.roster[4];
@@ -249,6 +284,26 @@ await flow("6. admin previews cuts without committing", async (sink) => {
   if (!confirm) return { ok: false, detail: "no confirmation step after Review" };
   if (roundsAfter !== rounds) return { ok: false, detail: `the preview created a round (${rounds} -> ${roundsAfter})` };
   return { ok: true, detail: `${tableRows} result rows; preview reached the confirm step and wrote nothing` };
+});
+
+await flow("6b. results export downloads the round picked in the menu", async (sink) => {
+  const other = one(`select id::text from voting_rounds where chapter_id='${C}' and status='ENDED' and id<>'${fx.endedRound.id}' limit 1`);
+  const ctx = await ctxFor(member);
+  const page = await open(ctx, `/results?roundId=${fx.endedRound.id}`, sink, "results-export");
+  const want = other || fx.endedRound.id;
+  await page.locator("select").first().selectOption(want);
+  const [download] = await Promise.all([
+    page.waitForEvent("download", { timeout: 15000 }).catch(() => null),
+    page.getByRole("button", { name: /^Export CSV$/ }).click(),
+  ]);
+  const url = page.url();
+  const file = download?.suggestedFilename() || "";
+  const text = download ? readFileSync(await download.path(), "utf8") : "";
+  await ctx.close();
+  if (!download) return { ok: false, detail: `no download; the page is at ${url}` };
+  if (!file.includes(want)) return { ok: false, detail: `downloaded ${file}, expected round ${want}` };
+  const rows = text.trim().split(/\r?\n/).length - 1;
+  return rows > 0 ? { ok: true, detail: `${rows} rows for the picked round` } : { ok: false, detail: "the file has no rows" };
 });
 
 // 7 ---------------------------------------------------------------- bid outcome

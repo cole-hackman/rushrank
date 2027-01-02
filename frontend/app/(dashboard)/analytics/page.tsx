@@ -1,40 +1,30 @@
 "use client";
 
-import React, { useEffect, useState, useMemo } from "react";
+import React, { useEffect, useState } from "react";
 import { FeatherAlertTriangle } from "@subframe/core";
 import { FeatherBarChart } from "@subframe/core";
 import { FeatherCalendar } from "@subframe/core";
 import { FeatherCheck } from "@subframe/core";
 import { FeatherCheckCircle } from "@subframe/core";
-import { FeatherChevronDown } from "@subframe/core";
 import { FeatherClock } from "@subframe/core";
-import { FeatherDatabase } from "@subframe/core";
 import { FeatherDownload } from "@subframe/core";
-import { FeatherFileText } from "@subframe/core";
-import { FeatherFilter } from "@subframe/core";
 import { FeatherHelpCircle } from "@subframe/core";
-import { FeatherImage } from "@subframe/core";
-import { FeatherShield } from "@subframe/core";
 import { FeatherStar } from "@subframe/core";
-import { FeatherTarget } from "@subframe/core";
 import { FeatherTrendingDown } from "@subframe/core";
 import { FeatherTrendingUp } from "@subframe/core";
 import { FeatherUser } from "@subframe/core";
 import { FeatherUsers } from "@subframe/core";
 import { FeatherXCircle } from "@subframe/core";
-import * as SubframeCore from "@subframe/core";
 import { Alert } from "@/ui/components/Alert";
 import { Avatar } from "@/ui/components/Avatar";
 import { Badge } from "@/ui/components/Badge";
 import { Button } from "@/ui/components/Button";
-import { DropdownMenu } from "@/ui/components/DropdownMenu";
 import { IconWithBackground } from "@/ui/components/IconWithBackground";
 import { Progress } from "@/ui/components/Progress";
 import { Table } from "@/ui/components/Table";
 import { Tabs } from "@/ui/components/Tabs";
 import { api, getChapterId } from "@/lib/api";
 import { useToast } from "@/components/ToastProvider";
-import { exportAllPnms, exportRoundResults } from "@/lib/export";
 
 // GET /chapters/{id}/round-summary: every round's per-PNM results at once.
 type RoundSummary = {
@@ -90,7 +80,6 @@ type Event = {
   name: string;
   date: string;
   attendeeCount?: number;
-  capacity?: number;
   is_active?: boolean;
 };
 
@@ -115,14 +104,12 @@ export default function AnalyticsPage() {
     completedRounds: 0,
     roundsInProgress: 0,
   });
-  const [rounds, setRounds] = useState<Round[]>([]);
   const [pnmResults, setPnmResults] = useState<PNMResult[]>([]);
   const [votingPatterns, setVotingPatterns] = useState<BrotherVotingPattern[]>([]);
   // The chapter's own average yes-rate; "harsh" and "supportive" are only
   // meaningful relative to it.
   const [chapterAverageYes, setChapterAverageYes] = useState<number | null>(null);
   const [events, setEvents] = useState<Event[]>([]);
-  const [selectedRoundRange, setSelectedRoundRange] = useState("all");
 
   useEffect(() => {
     loadData();
@@ -162,8 +149,6 @@ export default function AnalyticsPage() {
         api<Round[]>(`/rounds?chapter_id=${cid}`).catch(() => []),
         api<any[]>(`/pnms?chapter_id=${cid}`).catch(() => []),
       ]);
-      // The same list feeds the round tiles below and the results tab.
-      setRounds(roundsData);
 
       // Real vote count, from one aggregate request. This used to request
       // every round's full results and add up the number of result rows, which
@@ -229,10 +214,6 @@ export default function AnalyticsPage() {
       await loadRoundComparison();
     } else if (activeTab === "voting-patterns") {
       await loadVotingPatterns();
-    } else if (activeTab === "attendance") {
-      // Events already loaded
-    } else if (activeTab === "exports") {
-      // No additional data needed
     }
   };
 
@@ -334,19 +315,6 @@ export default function AnalyticsPage() {
     }
   };
 
-  const handleExportAll = async () => {
-    if (!chapterId) {
-      toast({ title: "Error", description: "No chapter available. Please contact an administrator to join a chapter." });
-      return;
-    }
-    try {
-      await exportAllPnms(chapterId);
-      toast({ title: "Success", description: "Export started" });
-    } catch (e: any) {
-      toast({ title: "Export failed", description: e?.message });
-    }
-  };
-
   const handleExportVotingAnalytics = async () => {
     if (!chapterId) {
       toast({ title: "Error", description: "No chapter available. Please contact an administrator to join a chapter." });
@@ -386,49 +354,6 @@ export default function AnalyticsPage() {
     }
   };
 
-  const handleExportEventAttendance = async () => {
-    if (!chapterId) {
-      toast({ title: "Error", description: "No chapter available. Please contact an administrator to join a chapter." });
-      return;
-    }
-    try {
-      const headers = ["Event Name", "Date", "Attendance", "Capacity"];
-      const rows = events.map((e) => [
-        e.name,
-        new Date(e.date).toLocaleDateString(),
-        e.attendeeCount || 0,
-        e.capacity || "N/A",
-      ]);
-
-      const csvContent = [
-        headers.join(","),
-        ...rows.map((row) => row.map((cell) => `"${String(cell).replace(/"/g, '""')}"`).join(",")),
-      ].join("\n");
-
-      const blob = new Blob([csvContent], { type: "text/csv;charset=utf-8;" });
-      const downloadUrl = window.URL.createObjectURL(blob);
-      const link = document.createElement("a");
-      link.href = downloadUrl;
-      link.download = `event_attendance_${new Date().toISOString().split("T")[0]}.csv`;
-      document.body.appendChild(link);
-      link.click();
-      document.body.removeChild(link);
-      window.URL.revokeObjectURL(downloadUrl);
-      toast({ title: "Success", description: "Event attendance exported" });
-    } catch (e: any) {
-      toast({ title: "Export failed", description: e?.message });
-    }
-  };
-
-  const handleExportRoundResults = async (roundId: string) => {
-    try {
-      await exportRoundResults(roundId);
-      toast({ title: "Success", description: "Round results exported" });
-    } catch (e: any) {
-      toast({ title: "Export failed", description: e?.message });
-    }
-  };
-
   const getPNMInitials = (name: string) => {
     const parts = name.split(" ");
     if (parts.length >= 2) {
@@ -447,12 +372,6 @@ export default function AnalyticsPage() {
     return date.toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" });
   };
 
-  const filteredPnms = useMemo(() => {
-    if (selectedRoundRange === "all") return pnmResults;
-    // Filter by round range (simplified - would need proper round filtering)
-    return pnmResults;
-  }, [pnmResults, selectedRoundRange]);
-
   // This page used to wrap itself in Subframe's generated DefaultPageLayout,
   // which renders its own placeholder top bar (a Subframe logo, "Home / Inbox
   // / Reports" and a stock-photo avatar) underneath the app's real one.
@@ -466,23 +385,6 @@ export default function AnalyticsPage() {
             <span className="text-body font-body text-subtext-color">
               Track voting patterns, PNM progression, and event engagement
             </span>
-          </div>
-          <div className="flex items-center gap-2">
-            <Button
-              variant="neutral-secondary"
-              icon={<FeatherDownload />}
-              onClick={handleExportAll}
-            >
-              Export All Data
-            </Button>
-            <Button
-              icon={<FeatherFileText />}
-              onClick={() => {
-                toast({ title: "Generate Report", description: "Report generation coming soon" });
-              }}
-            >
-              Generate Report
-            </Button>
           </div>
         </div>
 
@@ -498,14 +400,6 @@ export default function AnalyticsPage() {
             <span className="text-heading-1 font-heading-1 text-default-font">
               {loading ? "..." : stats.totalVotes.toLocaleString()}
             </span>
-            <div className="flex items-center gap-1">
-              <Badge variant="success" icon={<FeatherTrendingUp />}>
-                +12%
-              </Badge>
-              <span className="text-caption font-caption text-subtext-color">
-                vs last round
-              </span>
-            </div>
           </div>
           <div className="flex flex-col items-start gap-3 rounded-lg border border-solid border-neutral-border bg-white px-6 py-4">
             <div className="flex items-center gap-2">
@@ -590,12 +484,6 @@ export default function AnalyticsPage() {
           >
             Attendance
           </Tabs.Item>
-          <Tabs.Item
-            active={activeTab === "exports"}
-            onClick={() => setActiveTab("exports")}
-          >
-            Exports
-          </Tabs.Item>
         </Tabs>
 
         {/* Round Comparison Tab */}
@@ -610,61 +498,9 @@ export default function AnalyticsPage() {
                   Track how PNM scores changed across voting rounds
                 </span>
               </div>
-              <div className="flex items-center gap-2">
-                <Button
-                  variant="neutral-tertiary"
-                  size="small"
-                  icon={<FeatherFilter />}
-                  onClick={() => {
-                    toast({ title: "Filter", description: "Filter options coming soon" });
-                  }}
-                >
-                  Filter PNMs
-                </Button>
-                <SubframeCore.DropdownMenu.Root>
-                  <SubframeCore.DropdownMenu.Trigger asChild={true}>
-                    <Button
-                      variant="neutral-secondary"
-                      size="small"
-                      iconRight={<FeatherChevronDown />}
-                    >
-                      {selectedRoundRange === "all" ? "All Rounds" : selectedRoundRange}
-                    </Button>
-                  </SubframeCore.DropdownMenu.Trigger>
-                  <SubframeCore.DropdownMenu.Portal>
-                    <SubframeCore.DropdownMenu.Content
-                      side="bottom"
-                      align="end"
-                      sideOffset={4}
-                      asChild={true}
-                    >
-                      <DropdownMenu>
-                        <DropdownMenu.DropdownItem
-                          icon={selectedRoundRange === "all" ? <FeatherCheck /> : null}
-                          onClick={() => setSelectedRoundRange("all")}
-                        >
-                          All Rounds
-                        </DropdownMenu.DropdownItem>
-                        <DropdownMenu.DropdownItem
-                          icon={selectedRoundRange === "round-1-2" ? <FeatherCheck /> : null}
-                          onClick={() => setSelectedRoundRange("round-1-2")}
-                        >
-                          Round 1-2
-                        </DropdownMenu.DropdownItem>
-                        <DropdownMenu.DropdownItem
-                          icon={selectedRoundRange === "round-2-3" ? <FeatherCheck /> : null}
-                          onClick={() => setSelectedRoundRange("round-2-3")}
-                        >
-                          Round 2-3
-                        </DropdownMenu.DropdownItem>
-                      </DropdownMenu>
-                    </SubframeCore.DropdownMenu.Content>
-                  </SubframeCore.DropdownMenu.Portal>
-                </SubframeCore.DropdownMenu.Root>
-              </div>
             </div>
             <div className="flex w-full flex-col items-start gap-4">
-              {filteredPnms.slice(0, 10).map((pnm) => {
+              {pnmResults.slice(0, 10).map((pnm) => {
                 const roundScores = pnm.round_scores || [];
                 const firstScore = roundScores[0]?.score || 0;
                 const lastScore = roundScores[roundScores.length - 1]?.score || 0;
@@ -866,22 +702,11 @@ export default function AnalyticsPage() {
                   Track engagement and attendance patterns across rush events
                 </span>
               </div>
-              <Button
-                variant="neutral-secondary"
-                size="small"
-                icon={<FeatherDownload />}
-                onClick={handleExportEventAttendance}
-              >
-                Export Data
-              </Button>
             </div>
             <div className="flex w-full flex-col items-start gap-4">
               {events.map((event) => {
                 const eventDate = new Date(event.date);
                 const isUpcoming = eventDate > new Date();
-                const attendancePercent = event.capacity
-                  ? Math.round(((event.attendeeCount || 0) / event.capacity) * 100)
-                  : 0;
 
                 return (
                   <div
@@ -912,9 +737,8 @@ export default function AnalyticsPage() {
                         <span className="text-caption font-caption text-subtext-color">
                           Attendance:
                         </span>
-                        <Progress className="h-2 grow shrink-0 basis-0" value={attendancePercent || 0} />
                         <span className="text-body-bold font-body-bold text-default-font">
-                          {event.attendeeCount || 0} / {event.capacity || "N/A"} PNMs
+                          {event.attendeeCount || 0} PNM{event.attendeeCount === 1 ? "" : "s"}
                         </span>
                       </div>
                     </div>
@@ -922,144 +746,9 @@ export default function AnalyticsPage() {
                 );
               })}
             </div>
-            {events.length > 0 && (
-              <div className="flex w-full items-center gap-2 rounded-md border border-solid border-brand-200 bg-brand-50 px-4 py-3">
-                <FeatherTrendingUp className="text-body font-body text-brand-700" />
-                <span className="text-body font-body text-brand-900">
-                  Average attendance rate across all events:{" "}
-                  {Math.round(
-                    (events.reduce((sum, e) => sum + (e.attendeeCount || 0), 0) /
-                      events.reduce((sum, e) => sum + (e.capacity || e.attendeeCount || 1), 0)) *
-                    100
-                  )}
-                  %
-                </span>
-              </div>
-            )}
           </div>
         )}
 
-        {/* Exports Tab */}
-        {activeTab === "exports" && (
-          <div className="flex w-full flex-col items-start gap-6 rounded-lg border border-solid border-neutral-border bg-white px-6 py-6">
-            <div className="flex w-full flex-col items-start gap-1">
-              <span className="text-heading-2 font-heading-2 text-default-font">
-                Export Center
-              </span>
-              <span className="text-body font-body text-subtext-color">
-                Download comprehensive reports and data exports
-              </span>
-            </div>
-            <div className="w-full items-start gap-4 grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3">
-              <div className="flex flex-col items-start gap-4 rounded-md border border-solid border-neutral-border bg-neutral-50 px-4 py-4">
-                <div className="flex items-center gap-2">
-                  <IconWithBackground size="medium" icon={<FeatherFileText />} />
-                  <div className="flex flex-col items-start">
-                    <span className="text-body-bold font-body-bold text-default-font">
-                      PNM Master List
-                    </span>
-                    <span className="text-caption font-caption text-subtext-color">
-                      All PNM data with scores
-                    </span>
-                  </div>
-                </div>
-                <Button
-                  className="h-8 w-full flex-none"
-                  variant="neutral-secondary"
-                  icon={<FeatherDownload />}
-                  onClick={handleExportAll}
-                >
-                  Download CSV
-                </Button>
-              </div>
-              <div className="flex flex-col items-start gap-4 rounded-md border border-solid border-neutral-border bg-neutral-50 px-4 py-4">
-                <div className="flex items-center gap-2">
-                  <IconWithBackground
-                    variant="success"
-                    size="medium"
-                    icon={<FeatherBarChart />}
-                  />
-                  <div className="flex flex-col items-start">
-                    <span className="text-body-bold font-body-bold text-default-font">
-                      Voting Analytics
-                    </span>
-                    <span className="text-caption font-caption text-subtext-color">
-                      Brother voting patterns
-                    </span>
-                  </div>
-                </div>
-                <Button
-                  className="h-8 w-full flex-none"
-                  variant="neutral-secondary"
-                  icon={<FeatherDownload />}
-                  onClick={handleExportVotingAnalytics}
-                >
-                  Download CSV
-                </Button>
-              </div>
-              <div className="flex flex-col items-start gap-4 rounded-md border border-solid border-neutral-border bg-neutral-50 px-4 py-4">
-                <div className="flex items-center gap-2">
-                  <IconWithBackground
-                    variant="warning"
-                    size="medium"
-                    icon={<FeatherCalendar />}
-                  />
-                  <div className="flex flex-col items-start">
-                    <span className="text-body-bold font-body-bold text-default-font">
-                      Event Attendance
-                    </span>
-                    <span className="text-caption font-caption text-subtext-color">
-                      Attendance by event
-                    </span>
-                  </div>
-                </div>
-                <Button
-                  className="h-8 w-full flex-none"
-                  variant="neutral-secondary"
-                  icon={<FeatherDownload />}
-                  onClick={handleExportEventAttendance}
-                >
-                  Download CSV
-                </Button>
-              </div>
-              {rounds.slice(0, 3).map((round) => (
-                <div
-                  key={round.id}
-                  className="flex flex-col items-start gap-4 rounded-md border border-solid border-neutral-border bg-neutral-50 px-4 py-4"
-                >
-                  <div className="flex items-center gap-2">
-                    <IconWithBackground
-                      variant="error"
-                      size="medium"
-                      icon={<FeatherTarget />}
-                    />
-                    <div className="flex flex-col items-start">
-                      <span className="text-body-bold font-body-bold text-default-font">
-                        {round.name || `Round ${rounds.indexOf(round) + 1}`} Results
-                      </span>
-                      <span className="text-caption font-caption text-subtext-color">
-                        Final recommendations
-                      </span>
-                    </div>
-                  </div>
-                  <Button
-                    className="h-8 w-full flex-none"
-                    variant="neutral-secondary"
-                    icon={<FeatherDownload />}
-                    onClick={() => handleExportRoundResults(round.id)}
-                  >
-                    Download CSV
-                  </Button>
-                </div>
-              ))}
-            </div>
-            <Alert
-              icon={<FeatherShield />}
-              title="Data Privacy Notice"
-              description="All exports contain sensitive PNM data. Handle with care and follow chapter privacy policies."
-            />
-          </div>
-        )}
       </div>
   );
 }

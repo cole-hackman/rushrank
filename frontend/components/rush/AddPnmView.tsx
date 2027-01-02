@@ -90,9 +90,6 @@ export function AddPnmView({ onBack }: AddPnmViewProps) {
     if (!hometown.trim()) {
       newErrors.hometown = "Hometown is required";
     }
-    if (!celebrityCrush.trim()) {
-      newErrors.celebrityCrush = "Celebrity Crush is required";
-    }
 
     // Validate questionnaire required fields
     questionnaireQuestions.forEach((q, idx) => {
@@ -128,7 +125,6 @@ export function AddPnmView({ onBack }: AddPnmViewProps) {
     if (!major.trim()) return false;
     if (!year.trim()) return false;
     if (!hometown.trim()) return false;
-    if (!celebrityCrush.trim()) return false;
 
     // Check questionnaire required fields
     for (let idx = 0; idx < questionnaireQuestions.length; idx++) {
@@ -527,28 +523,15 @@ export function AddPnmView({ onBack }: AddPnmViewProps) {
               </LabelInputContainer>
 
               <LabelInputContainer>
-                <Label htmlFor="celebrityCrush">Celebrity Crush *</Label>
+                <Label htmlFor="celebrityCrush">Celebrity Crush (optional)</Label>
                 <Input
                   id="celebrityCrush"
                   placeholder=""
                   type="text"
                   value={celebrityCrush}
-                  onChange={(e) => {
-                    setCelebrityCrush(e.target.value);
-                    if (errors.celebrityCrush) setErrors({ ...errors, celebrityCrush: "" });
-                  }}
-                  className={cn(
-                    "h-12 text-base py-4",
-                    errors.celebrityCrush && "border-red-500 focus:border-red-500 focus:ring-red-500"
-                  )}
-                  required
+                  onChange={(e) => setCelebrityCrush(e.target.value)}
+                  className="h-12 text-base py-4"
                 />
-                {errors.celebrityCrush && (
-                  <div className="flex items-center gap-1.5 text-red-600 text-sm mt-1">
-                    <AlertCircle className="h-4 w-4" />
-                    <span>{errors.celebrityCrush}</span>
-                  </div>
-                )}
               </LabelInputContainer>
             </div>
 

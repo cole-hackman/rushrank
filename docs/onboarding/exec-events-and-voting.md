@@ -181,8 +181,9 @@ Each PNM in the **Bid** column has a dropdown: **Not sent**, **Offered**, **Acce
 
 - **Round Comparison**: how each PNM's score moved between rounds.
 - **Voting Patterns** (admins only): each brother's participation and how his votes compare with the chapter's.
-- **Attendance**.
-- **Exports**: download a round's results as a spreadsheet.
+- **Attendance**: how many PNMs checked in at each event.
+
+For a round's results as a spreadsheet, open **Results**, pick the round and choose **Export CSV**.
 
 ---
 
@@ -201,7 +202,6 @@ Each PNM in the **Bid** column has a dropdown: **Not sent**, **Offered**, **Acce
 |---|---|
 | **Searching on an event's check-in page does not narrow the list.** Typing a name still shows everyone, so the first **Check In** button is not the person you typed. | Scroll to the right name before tapping, or use **Rush → Check In → Manual List**, whose search does work. |
 | **Rush Mode's Check In can open on the wrong event.** It picks the first event in the list, not the one you selected. | Check the event shown at the top of the check-in screen before you start. |
-| **End Time and Capacity Limit are not saved.** | Put them in the description. |
 | **Export Attendance on an event's row exports every event's attendance.** | Use **Export Center → Export Event Attendance** for one event. |
 | **The dashboard's Create Event and New Event buttons open the Events page without the form.** | Choose **Add Event** on the page. |
 | **PNMs cannot check themselves in.** There is no event QR to display, and the QR a PNM is emailed opens a page that does not exist if they scan it with their own camera. | A brother checks each PNM in, by name or by scanning the PNM's code with the in-app scanner. |
@@ -232,7 +232,6 @@ Each PNM in the **Bid** column has a dropdown: **Not sent**, **Offered**, **Acce
 
 | Problem | What to do |
 |---|---|
-| **Export CSV on the Results page leads nowhere useful.** | Use **Analytics → Exports**. |
 | **There is no link to Results on a phone.** | After a session you are taken there automatically; otherwise use a laptop. |
 | **You cannot set a bid cap,** so "bids left" never shows on a list you create. | Track the cap yourselves. |
 | **"Take over editing" fails** until the other person's lock is 10 minutes old, even though the banner offers it. | Ask them to stop editing, or wait. |
@@ -245,7 +244,6 @@ Each PNM in the **Bid** column has a dropdown: **Not sent**, **Offered**, **Acce
 |---|---|
 | **"Export All PNMs" includes prospects and archived PNMs, with email and phone,** and any member can run it. | Be careful who you send it to. |
 | **The PowerPoint includes prospects and leaves GPA blank.** | Delete the extra slides. |
-| **Analytics shows a "+12% vs last round" badge that is not real,** and "Generate Report" and "Filter PNMs" do nothing. | Ignore them. |
 
 ---
 
