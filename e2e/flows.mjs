@@ -414,6 +414,21 @@ await flow("10. a PNM checks himself in from the event's QR link", async (sink) 
   return { ok: true, detail: `${pnmName} checked himself in` };
 });
 
+await flow("10b. the door QR still shows after it is hidden and opened again", async (sink) => {
+  const ctx = await ctxFor(member, true);
+  const page = await open(ctx, `/events/${fx.event.id}/checkin`, sink, "door-qr");
+  const toggle = page.getByRole("button", { name: /Let PNMs check themselves in/ });
+  const qr = page.getByAltText("QR code PNMs scan to check themselves in").first();
+  const drawn = () => until(() => qr.evaluate((i) => i.complete && i.naturalWidth > 0).catch(() => false));
+  await toggle.click();
+  const first = await drawn();
+  await toggle.click();
+  await toggle.click();
+  const second = await drawn();
+  await ctx.close();
+  return first && second ? { ok: true } : { ok: false, detail: `first open ${!!first}, second open ${!!second}` };
+});
+
 await browser.close();
 
 writeFileSync(join(ROOT, "report-flows.json"), JSON.stringify({ script: "flows", outcomes }, null, 2));

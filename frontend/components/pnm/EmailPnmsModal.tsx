@@ -12,6 +12,10 @@ type Preview = {
   emails: string[];
 };
 
+// The server sends one email per PNM, so a big list takes minutes. Giving up
+// early would say "not sent" while it is still sending, and invite a second copy.
+const SEND_TIMEOUT_MS = 10 * 60 * 1000;
+
 // Mail apps refuse very long mailto links; past this the list is copied instead.
 const MAILTO_LIMIT = 1800;
 
@@ -68,6 +72,7 @@ export function EmailPnmsModal({
       const res = await api<{ sent: number; failed: number }>(`/chapters/${chapterId}/pnm-messages`, {
         method: "POST",
         body: { pnm_ids: pnmIds, subject: subject.trim(), message: message.trim() },
+        timeout: SEND_TIMEOUT_MS,
       });
       toast({
         title: `Sent to ${res.sent} PNM${res.sent === 1 ? "" : "s"}`,
@@ -75,7 +80,16 @@ export function EmailPnmsModal({
       });
       onClose();
     } catch (e: any) {
-      toast({ title: "The message was not sent", description: e?.message });
+      // A status means the server answered and refused. Without one the
+      // connection was lost, and some of the emails may have gone out.
+      toast(
+        e?.status
+          ? { title: "The message was not sent", description: e.message }
+          : {
+              title: "Connection lost while sending",
+              description: "Some PNMs may already have it. Check the Activity Log before you send it again.",
+            },
+      );
     } finally {
       setBusy(false);
     }
@@ -144,7 +158,7 @@ export function EmailPnmsModal({
                 onClick={send}
                 className="h-10 touch:h-11 rounded-md bg-brand-600 px-4 text-body-bold font-body-bold text-white disabled:opacity-50"
               >
-                {busy ? "Sending…" : `Send to ${preview.recipients}`}
+                {busy ? "Sending… keep this page open" : `Send to ${preview.recipients}`}
               </button>
             ) : (
               <p className="text-caption font-caption text-subtext-color">

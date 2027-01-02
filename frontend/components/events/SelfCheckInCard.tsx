@@ -19,7 +19,7 @@ export function SelfCheckInCard({ eventId }: { eventId: string }) {
   const [failed, setFailed] = useState(false);
 
   useEffect(() => {
-    if (!open || link) return;
+    if (!open) return;
     let objectUrl: string | null = null;
     let live = true;
     (async () => {
@@ -41,8 +41,10 @@ export function SelfCheckInCard({ eventId }: { eventId: string }) {
     return () => {
       live = false;
       if (objectUrl) URL.revokeObjectURL(objectUrl);
+      // The image just revoked must not be shown again: opening loads a new one.
+      setQr(null);
+      setFailed(false);
     };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open, eventId]);
 
   const copy = async () => {

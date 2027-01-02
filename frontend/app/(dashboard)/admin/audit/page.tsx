@@ -19,6 +19,7 @@ import {
   FeatherClipboardList,
   FeatherFileText,
   FeatherListChecks,
+  FeatherMail,
   FeatherScissors,
   FeatherShield,
   FeatherTrash2,
@@ -47,6 +48,7 @@ const ACTIONS: Record<string, { label: string; icon: React.ReactNode; tone: stri
   "round.end": { label: "Ended a round", icon: <FeatherClipboardList />, tone: "text-subtext-color" },
   "round.cutoff": { label: "Made cuts", icon: <FeatherScissors />, tone: "text-error-600" },
   "pnm.import": { label: "Imported a roster", icon: <FeatherUpload />, tone: "text-brand-600" },
+  "pnm.message": { label: "Emailed PNMs", icon: <FeatherMail />, tone: "text-brand-600" },
   "pnm.bulk_archive": { label: "Archived PNMs", icon: <FeatherArchive />, tone: "text-warning-600" },
   "pnm.delete": { label: "Deleted a PNM", icon: <FeatherTrash2 />, tone: "text-error-600" },
   "membership.role_change": { label: "Changed a role", icon: <FeatherShield />, tone: "text-warning-600" },
@@ -229,6 +231,10 @@ function describe(entry: AuditEntry): string | null {
   if (action === "pnm.import") {
     const file = after?.filename ? `${after.filename}: ` : "";
     return `${file}${after?.imported ?? 0} imported, ${after?.skipped ?? 0} skipped`;
+  }
+  if (action === "pnm.message") {
+    const failed = after?.failed ? `, ${after.failed} failed` : "";
+    return `"${after?.subject ?? ""}": ${after?.sent ?? 0} sent${failed}`;
   }
   if (action === "pnm.bulk_archive") {
     return `${after?.count ?? 0} PNM(s) ${after?.archived ? "archived" : "restored"}`;
