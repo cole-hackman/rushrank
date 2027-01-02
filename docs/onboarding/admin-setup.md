@@ -84,7 +84,7 @@ Questions every PNM answers when they sign up, such as "Why this chapter?".
 2. Enter the **Question Text**, pick a **Field Type** (Text, Textarea, Number or Email), tick **Required field** if it must be answered, and choose **Add Question**.
 3. The trash icon removes a question. Answers already given to it are kept, labelled "(question removed)".
 
-The questions appear on the intake form, on Rush Mode's Add PNM, and on the public `/intake?chapter=` link. A PNM's answers show on their page under **Intake answers**.
+The questions appear on the intake form, on Rush Mode's Add PNM, and on the public `/intake?chapter=` link. A PNM's answers show on their page under **Intake answers**. He can add a photo there too. If the photo cannot be saved he is still signed up, and the page tells him a brother can add it later from his PNM page.
 
 ## 7. Create your tags
 
@@ -182,7 +182,7 @@ These do not work as you would expect today. Each has a workaround where one exi
 | Problem | What to do |
 |---|---|
 | **In the import preview, a GPA column shows as "Ignore this column".** | It is imported anyway. Leave it. |
-| **The full intake form has no shareable link in the app,** and when opened by someone who is not signed in, its photo upload fails. | Build the link yourself: your site address, then `/intake?chapter=` and your chapter id (the id is in your interest link). Or use Rush Mode's Add PNM at events. |
+| **The full intake form has no shareable link in the app.** | Build the link yourself: your site address, then `/intake?chapter=` and your chapter id (the id is in your interest link). Or use Rush Mode's Add PNM at events. |
 | **Imported PNMs are not emailed a check-in QR code.** | Check them in by name at events. |
 | **The public forms do not check for duplicates.** Submitting twice creates two records. | Merge them on the Duplicates page. |
 

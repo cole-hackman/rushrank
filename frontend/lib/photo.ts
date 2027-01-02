@@ -2,6 +2,9 @@ import { API_BASE } from "@/lib/api";
 import { getAccessToken } from "@/lib/auth";
 
 const MAX_SIDE = 1600;
+// The server's limit. Past it the server hangs up, which a browser can only
+// report as a lost connection.
+const MAX_UPLOAD_BYTES = 8 * 1024 * 1024;
 // A photo over a venue's signal, to a server that may be waking up.
 const UPLOAD_TIMEOUT_MS = 60000;
 
@@ -62,4 +65,33 @@ export async function uploadPnmPhoto(pnmId: string, file: File): Promise<string>
   const body = await res.json().catch(() => null);
   if (!res.ok || !body?.photo_url) throw new Error(photoError(res.status, body?.detail));
   return body.photo_url;
+}
+
+/**
+ * Public sign-up with a photo, in one request because a visitor has no account.
+ * Resolves once he is signed up; `photoSaved` is false when only the photo failed.
+ */
+export async function signUpWithPhoto(chapterId: string, details: object, file: File): Promise<{ photoSaved: boolean }> {
+  const form = new FormData();
+  form.append("data", JSON.stringify(details)); // before the file: the server may stop reading there
+  const photo = await shrinkPhoto(file);
+  if (photo.size <= MAX_UPLOAD_BYTES) form.append("file", photo, "photo.jpg");
+  let res: Response;
+  try {
+    res = await fetch(`${API_BASE}/public/chapters/${chapterId}/intake-with-photo`, {
+      method: "POST",
+      body: form,
+      signal: AbortSignal.timeout(UPLOAD_TIMEOUT_MS),
+    });
+  } catch {
+    throw new Error("This did not reach the server. Check your connection and try again.");
+  }
+  const body = await res.json().catch(() => null);
+  if (!res.ok || !body?.id) {
+    if (res.status === 429) throw new Error("Too many sign-ups at once. Wait a minute and try again.");
+    throw new Error(
+      typeof body?.detail === "string" && res.status < 500 ? body.detail : "Your sign-up could not be saved. Try again."
+    );
+  }
+  return { photoSaved: body.photo_saved === true };
 }

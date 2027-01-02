@@ -2,9 +2,10 @@
 FastAPI routes for RushRank
 """
 from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Query, Request, UploadFile, File
+from fastapi.exceptions import RequestValidationError
 from fastapi.responses import StreamingResponse, PlainTextResponse, JSONResponse, Response, HTMLResponse
 from typing import List, Optional, Dict, Any
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, ValidationError
 import logging
 import secrets
 import string
@@ -597,11 +598,64 @@ async def public_intake(
     bio, months earlier, they become a *prospect* -- somebody to follow up with,
     not a candidate to vote on. The caller says which via `stage`.
     """
-    db = get_db()
-    exists = await db.execute_one("SELECT 1 FROM chapters WHERE id = $1", chapter_id)
-    if not exists:
+    await _require_public_chapter(chapter_id)
+    return await _save_public_intake(chapter_id, pnm_data, source)
+
+
+# The sign-up fields next to a photo. Far more than any form sends.
+_INTAKE_FIELDS_BYTES = 256 * 1024
+
+
+@router.post("/public/chapters/{chapter_id}/intake-with-photo")
+@limiter.limit(WRITE_RATE_LIMIT, key_func=get_ip_rate_limit_key)
+async def public_intake_with_photo(chapter_id: str, request: Request, source: Optional[str] = Query(None)):
+    """Self-registration with a photo, in one request. No auth.
+
+    A form with `data` (the JSON body of the route above) first and then an
+    optional `file`. One request, so the photo can only go on the PNM it
+    creates and no upload link is ever handed to a visitor. The photo never
+    costs the sign-up: `photo_saved` says whether it was kept.
+    """
+    await _require_public_chapter(chapter_id)
+    form = await photos.read_form(request, photos.MAX_UPLOAD_BYTES + _INTAKE_FIELDS_BYTES, _INTAKE_FIELDS_BYTES)
+    try:
+        data = form.get("data")
+        if not isinstance(data, str):
+            raise HTTPException(status_code=400, detail="The sign-up details are missing")
+        try:
+            pnm_data = PublicIntake.model_validate_json(data)
+        except ValidationError as e:
+            raise RequestValidationError(e.errors(include_url=False, include_context=False, include_input=False))
+        created = await _save_public_intake(chapter_id, pnm_data, source)
+        file = form.get("file")
+        saved = not isinstance(file, str) and file is not None and await _keep_intake_photo(created.id, file)
+        return {"id": created.id, "photo_saved": saved}
+    finally:
+        await form.close()
+
+
+async def _keep_intake_photo(pnm_id: str, file) -> bool:
+    """Put the photo on the PNM just created. Never raises: he is signed up already."""
+    try:
+        await file.seek(0)
+        jpeg = await asyncio.to_thread(photos.clean_photo, await file.read(photos.MAX_UPLOAD_BYTES + 1))
+        photo_url = await upload_service.save_pnm_photo(pnm_id, jpeg)
+        await get_db().execute_command("UPDATE pnms SET photo_url = $2 WHERE id = $1", pnm_id, photo_url)
+        return True
+    except photos.PhotoRejected as e:
+        logger.info("Intake photo for PNM %s refused: %s", pnm_id, e)
+    except Exception:
+        logger.exception("Could not save the intake photo for PNM %s", pnm_id)
+    return False
+
+
+async def _require_public_chapter(chapter_id: str) -> None:
+    if not await get_db().execute_one("SELECT 1 FROM chapters WHERE id = $1", chapter_id):
         raise HTTPException(status_code=404, detail="Chapter not found")
 
+
+async def _save_public_intake(chapter_id: str, pnm_data: PublicIntake, source: Optional[str]) -> PNM:
+    """Create the PNM from a public form, whichever route it came through."""
     if source and not pnm_data.source:
         try:
             pnm_data.source = PNMSource(source.lower())
@@ -617,8 +671,7 @@ async def public_intake(
         pnm_data.stage = PNMStage.PNM
     # A public form can never assign an owner.
     pnm_data.owner_user_id = None
-    # Nor a photo link: the form never sends one, and photos are added
-    # afterwards by a signed-in member through the upload routes.
+    # Nor a photo link: a photo arrives as a file and we store it ourselves.
     pnm_data.photo_url = None
 
     answers = pnm_data.answers

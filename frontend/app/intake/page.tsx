@@ -3,6 +3,7 @@
 import { Suspense, useEffect, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { api } from "@/lib/api";
+import { signUpWithPhoto, uploadPnmPhoto } from "@/lib/photo";
 import { useToast } from "@/components/ToastProvider";
 import { Label } from "@/components/ui/ui/label";
 import { Input } from "@/components/ui/ui/input";
@@ -28,6 +29,7 @@ function IntakeForm() {
   const [preview, setPreview] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [success, setSuccess] = useState(false);
+  const [photoMissing, setPhotoMissing] = useState(false);
   const [currentStep, setCurrentStep] = useState<1 | 2>(1);
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [questionnaireQuestions, setQuestionnaireQuestions] = useState<Array<{ id?: string; question: string; type: string; required: boolean }>>([]);
@@ -205,35 +207,38 @@ function IntakeForm() {
     setSubmitting(true);
     setErrors({});
     try {
+      const details = {
+        name: name.trim(),
+        email: email.trim(),
+        phone: phone.trim(),
+        major: major.trim(),
+        hometown: hometown.trim(), // Now required
+        year: year.trim(), // Now required
+        photo_url: null,
+        tags: [],
+        fun_fact: celebrityCrush.trim(), // Map to legacy field name
+      };
 
-      const created = await api<any>(
-        isPublicLink
-          ? `/public/chapters/${chapterId}/intake`
-          : `/pnms?chapter_id=${chapterId}`,
-        {
-        method: "POST",
-        body: {
-          name: name.trim(),
-          email: email.trim(),
-          phone: phone.trim(),
-          major: major.trim(),
-          hometown: hometown.trim(), // Now required
-          year: year.trim(), // Now required
-          photo_url: null,
-          tags: [],
-          fun_fact: celebrityCrush.trim(), // Map to legacy field name
-          // On the public link the answers go with the sign-up: saving them
-          // separately needs a signed-in member.
-          ...(isPublicLink && Object.keys(questionnaireAnswers).length > 0
-            ? { answers: questionnaireAnswers }
-            : {}),
+      if (isPublicLink) {
+        // Answers and photo go with the sign-up: saving either separately
+        // needs a signed-in member.
+        const body = Object.keys(questionnaireAnswers).length > 0
+          ? { ...details, answers: questionnaireAnswers }
+          : details;
+        if (file) {
+          const { photoSaved } = await signUpWithPhoto(chapterId, body, file);
+          setPhotoMissing(!photoSaved);
+        } else {
+          await api(`/public/chapters/${chapterId}/intake`, { method: "POST", body });
         }
-      },
-      );
+        setSuccess(true);
+        return;
+      }
+
+      const created = await api<any>(`/pnms?chapter_id=${chapterId}`, { method: "POST", body: details });
       const pnmId = created.id as string;
 
-      // Signed in: save questionnaire answers separately.
-      if (!isPublicLink && questionnaireQuestions.length > 0 && Object.keys(questionnaireAnswers).length > 0) {
+      if (questionnaireQuestions.length > 0 && Object.keys(questionnaireAnswers).length > 0) {
         try {
           const questionnaires = await api<Array<{ id: string; active: boolean }>>(`/questionnaires?chapter_id=${chapterId}`);
           const activeQuestionnaire = questionnaires.find((q) => q.active);
@@ -255,46 +260,21 @@ function IntakeForm() {
       // Photo upload
       if (file) {
         try {
-          const up = await api<{ path: string; signed_url: string }>(`/pnms/upload-url`, {
-            method: "POST",
-            body: { pnm_id: pnmId, filename: file.name }
-          });
-          const res = await fetch(up.signed_url, {
-            method: "PUT",
-            headers: { "Content-Type": file.type || "application/octet-stream" },
-            body: file
-          });
-          if (res.ok) {
-            const base = process.env.NEXT_PUBLIC_SUPABASE_URL;
-            if (base) {
-              const publicUrl = `${base}/storage/v1/object/public/pnm-photos/${up.path}`;
-              const current = await api<any>(`/pnms/${pnmId}`);
-              await api(`/pnms/${pnmId}`, {
-                method: "PUT",
-                body: { ...current, photo_url: publicUrl }
-              });
-            }
-          } else {
-            throw new Error("Upload failed");
-          }
+          await uploadPnmPhoto(pnmId, file);
         } catch (photoError: any) {
           console.error("Photo upload failed:", photoError);
           toast({
-            title: "Photo upload failed",
-            description: "PNM created but photo upload failed. Please try adding it later."
+            title: "PNM added, but not the photo",
+            description: `${photoError.message} You can add it from the PNM's page.`
           });
         }
       }
 
       toast({ title: "PNM created successfully!" });
       setSuccess(true);
-      // Only a brother goes on to the roster. A PNM on the public link has no
-      // account; sending them to /pnms bounced them to the sign-in page.
-      if (!isPublicLink) {
-        setTimeout(() => {
-          router.replace("/pnms");
-        }, 2000);
-      }
+      setTimeout(() => {
+        router.replace("/pnms");
+      }, 2000);
     } catch (e: any) {
       console.error("PNM creation error:", e);
       const errorMessage = e?.message || e?.toString() || "Unknown error occurred";
@@ -325,6 +305,11 @@ function IntakeForm() {
                 ? `Thanks for your interest${chapterName ? ` in ${chapterName}` : ""}. You can hand the phone back now.`
                 : "PNM has been added successfully."}
             </p>
+            {photoMissing && (
+              <p role="status" className="text-sm text-beta-navy mt-3">
+                Your photo was not saved. A brother can add it for you later.
+              </p>
+            )}
             {!isPublicLink && (
               <p className="text-sm text-beta-gray mt-2">
                 Redirecting to PNMs page...
@@ -634,42 +619,20 @@ function IntakeForm() {
             <div className="space-y-6">
               <div className="space-y-4">
                 <LabelInputContainer>
-                  <Label htmlFor="photo">Photo *</Label>
+                  <Label htmlFor="photo-upload">Photo (optional)</Label>
                   <div className="space-y-3">
                     <label className="flex-1 block">
                       <input
                         type="file"
                         accept="image/*"
                         capture="environment"
-                        onChange={async (e) => {
+                        onChange={(e) => {
                           const selectedFile = e.target.files?.[0];
                           if (selectedFile) {
                             setFile(selectedFile);
                             const newErrors = { ...errors };
                             delete newErrors.file;
                             setErrors(newErrors);
-
-                            // On iOS, photos taken with capture attribute should save automatically
-                            // For other platforms, try to save if File System Access API is available
-                            if (selectedFile && 'showSaveFilePicker' in window && !/iPhone|iPad|iPod/i.test(navigator.userAgent)) {
-                              try {
-                                const fileHandle = await (window as any).showSaveFilePicker({
-                                  suggestedName: `PNM_${Date.now()}.jpg`,
-                                  types: [{
-                                    description: 'Image files',
-                                    accept: { 'image/*': ['.jpg', '.jpeg', '.png'] }
-                                  }]
-                                });
-                                const writable = await fileHandle.createWritable();
-                                await writable.write(selectedFile);
-                                await writable.close();
-                              } catch (err: any) {
-                                // User cancelled or API not available - that's okay
-                                if (err.name !== 'AbortError') {
-                                  console.log('Could not save to device:', err);
-                                }
-                              }
-                            }
                           }
                         }}
                         className="hidden"
