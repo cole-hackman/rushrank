@@ -16,7 +16,7 @@ import os
 from uuid import UUID
 from datetime import datetime, timezone
 
-from .auth import get_current_user, get_optional_user
+from .auth import forget_role, get_current_user, get_optional_user
 from .site import public_site_url
 from .models import *
 from .database import get_db
@@ -39,7 +39,7 @@ from .live_round import add_to_live_session
 from . import merge as merge_service
 from .csv_import import parse_and_import
 from .rate_limit import limiter, get_ip_rate_limit_key, VOTE_RATE_LIMIT, AUTH_RATE_LIMIT, WRITE_RATE_LIMIT
-from .websocket import manager as ws_manager
+from .websocket import WS_CLOSE_FORBIDDEN, manager as ws_manager
 from .slideshow import SlideshowService, HttpPhotoFetcher
 
 logger = logging.getLogger(__name__)
@@ -104,7 +104,7 @@ async def list_memberships(
     rows = await db.execute_query("""
         SELECT 
             m.id, m.user_id, m.role, m.created_at,
-            u.email, u.created_at as user_created_at
+            u.email, u.name, u.created_at as user_created_at
         FROM memberships m
         JOIN users u ON u.id = m.user_id
         WHERE m.chapter_id = $1
@@ -116,6 +116,7 @@ async def list_memberships(
             "id": str(row["id"]),
             "user_id": str(row["user_id"]),
             "email": row["email"],
+            "name": row["name"],
             "role": row["role"],
             "created_at": row["created_at"].isoformat() if row["created_at"] else None,
             "user_created_at": row["user_created_at"].isoformat() if row["user_created_at"] else None,
@@ -292,6 +293,31 @@ async def update_membership_role(
         "role": updated["role"],
         "created_at": updated["created_at"].isoformat() if updated["created_at"] else None,
     }
+
+@router.delete("/memberships/{membership_id}", response_model=APIResponse)
+async def remove_member(
+    membership_id: str,
+    chapter_id: str = Query(..., description="Chapter ID"),
+    current_user: dict = Depends(get_current_user)
+):
+    """Remove someone from the chapter (admin only). His votes and notes stay."""
+    await chapter_service.verify_admin_access(current_user["user_id"], chapter_id)
+    removed = await chapter_service.remove_member(chapter_id, membership_id, current_user["user_id"])
+
+    # Every request looks his membership up again; these two would not.
+    forget_role(removed["user_id"])
+    live = await get_db().execute_query(
+        """SELECT s.id FROM sessions s JOIN voting_rounds r ON r.id = s.round_id
+            WHERE r.chapter_id = $1 AND s.ended_at IS NULL""",
+        chapter_id,
+    )
+    await ws_manager.close_user(removed["user_id"], [str(row["id"]) for row in live], WS_CLOSE_FORBIDDEN)
+
+    await audit.record(
+        chapter_id, current_user["user_id"], "membership.remove",
+        entity_type="membership", entity_id=membership_id, before=removed,
+    )
+    return APIResponse(success=True, message="Removed from the chapter")
 
 # Chapter endpoints
 @router.get("/chapters", response_model=List[Chapter])
@@ -1536,7 +1562,8 @@ async def list_notes(
     if not pnm:
         raise HTTPException(status_code=404, detail="PNM not found")
     await chapter_service.verify_membership(current_user["user_id"], pnm.chapter_id)
-    return await note_service.list_notes(pnm_id)
+    role = await chapter_service.get_user_role(pnm.chapter_id, current_user["user_id"])
+    return await note_service.list_notes(pnm_id, current_user["user_id"], role)
 
 @router.post("/pnms/{pnm_id}/notes", response_model=Note)
 async def create_note(
@@ -1557,14 +1584,19 @@ async def delete_note(
     note_id: str,
     current_user: dict = Depends(get_current_user)
 ):
-    # Admin only - resolve chapter via join
-    # For simplicity, fetch pnm_id first
-    # If note not found, return 404
+    """Delete a note: its author, or an admin.
+
+    Not written to the activity log, which would name the author of an
+    anonymous note who deletes his own.
+    """
     db = get_db()
-    row = await db.execute_one("SELECT n.id, p.chapter_id FROM pnm_notes n JOIN pnms p ON p.id = n.pnm_id WHERE n.id = $1", note_id)
+    row = await db.execute_one(
+        "SELECT n.author_user_id, p.chapter_id FROM pnm_notes n JOIN pnms p ON p.id = n.pnm_id WHERE n.id = $1", note_id)
     if not row:
         raise HTTPException(status_code=404, detail="Note not found")
-    await chapter_service.verify_admin_access(current_user["user_id"], str(row["chapter_id"]))
+    role = await chapter_service.get_user_role(str(row["chapter_id"]), current_user["user_id"])
+    if not note_service.can_delete(row["author_user_id"], current_user["user_id"], role):
+        raise HTTPException(status_code=403, detail="Only an admin or whoever wrote a note can delete it")
     ok = await note_service.delete_note(note_id)
     if not ok:
         raise HTTPException(status_code=500, detail="Failed to delete note")
@@ -2025,6 +2057,27 @@ async def mark_attendance(
     if not pnm or str(pnm.chapter_id) != str(event.chapter_id):
         raise HTTPException(status_code=404, detail="PNM not found")
     return await event_service.mark_attendance(attendance_data, current_user["user_id"])
+
+@router.delete("/events/{event_id}/attendance/{pnm_id}", response_model=APIResponse)
+async def undo_check_in(
+    event_id: str,
+    pnm_id: str,
+    current_user: dict = Depends(get_current_user)
+):
+    """Undo a check-in (everyone but observers)"""
+    event = await event_service.get_event(event_id)
+    if not event:
+        raise HTTPException(status_code=404, detail="Event not found")
+    await chapter_service.verify_not_observer(current_user["user_id"], event.chapter_id)
+    undone = await event_service.undo_check_in(event_id, pnm_id)
+    if not undone:
+        raise HTTPException(status_code=404, detail="He is not checked in to this event")
+    await audit.record(
+        event.chapter_id, current_user["user_id"], "attendance.remove",
+        entity_type="pnm", entity_id=pnm_id,
+        before={**undone, "checked_in_at": undone["checked_in_at"].isoformat() if undone["checked_in_at"] else None},
+    )
+    return APIResponse(success=True, message="Check-in undone")
 
 @router.post("/events/export")
 async def export_attendance(

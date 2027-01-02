@@ -16,6 +16,7 @@ import { api, API_BASE, getContacts, type ContactEntry, type ContactSummary, typ
 import { MetButton } from "@/components/pnm/MetButton";
 import { GpaCard } from "@/components/pnm/GpaCard";
 import { useToast } from "@/components/ToastProvider";
+import { useConfirm } from "@/components/ConfirmProvider";
 import { Breadcrumbs } from "@/ui/components/Breadcrumbs";
 import { Button } from "@/ui/components/Button";
 import { Badge } from "@/ui/components/Badge";
@@ -62,6 +63,7 @@ type Comment = {
   created_at: string;
   body: string;
   anonymous?: boolean;
+  can_delete?: boolean;
 };
 
 type TabKey = "comments" | "attendance";
@@ -76,6 +78,7 @@ type IntakeSubmission = {
 export default function PNMProfilePage() {
   const { id } = useParams<{ id: string }>();
   const { toast } = useToast();
+  const confirm = useConfirm();
   const [pnm, setPnm] = useState<PNM | null>(null);
   const [attendance, setAttendance] = useState<AttendanceEvent[]>([]);
   const [comments, setComments] = useState<Comment[]>([]);
@@ -165,6 +168,23 @@ export default function PNMProfilePage() {
       }
     } catch (e: any) {
       toast({ title: "Export failed", description: e?.message || "Unable to generate image" });
+    }
+  };
+
+  const handleDeleteComment = async (comment: Comment) => {
+    const ok = await confirm({
+      title: "Delete this comment?",
+      description: "It is removed for everyone. This cannot be undone.",
+      confirmLabel: "Delete",
+      destructive: true,
+    });
+    if (!ok) return;
+    try {
+      await api(`/notes/${comment.id}`, { method: "DELETE" });
+      setComments((prev) => prev.filter((c) => c.id !== comment.id));
+      toast({ title: "Comment deleted" });
+    } catch (e: any) {
+      toast({ title: "Comment not deleted", description: e?.message });
     }
   };
 
@@ -414,6 +434,15 @@ export default function PNMProfilePage() {
                           </span>
                         </div>
                       </div>
+                      {comment.can_delete && (
+                        <button
+                          type="button"
+                          onClick={() => handleDeleteComment(comment)}
+                          className="min-h-[44px] rounded-md px-3 text-sm font-medium text-error-700 hover:bg-error-50"
+                        >
+                          Delete
+                        </button>
+                      )}
                     </div>
                     <p className="text-sm text-beta-navy">{comment.body}</p>
                   </div>

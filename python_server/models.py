@@ -284,6 +284,8 @@ class Note(BaseModel):
     anonymous: bool = True
     likes_count: int = 0
     created_at: datetime
+    # Whether the person asking may delete it: its author, or an admin.
+    can_delete: bool = False
 
 # Questionnaire Models
 class QuestionnaireCreate(BaseModel):

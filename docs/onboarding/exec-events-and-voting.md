@@ -33,6 +33,8 @@ If someone is already checked in you will see "Already checked in".
 1. Go to **Rush**. Pick the event under **ACTIVE EVENT**; today's event is selected for you.
 2. Choose **Check In**. Use **Manual List** to find someone by name, major, hometown or year, or **Scan QR**.
 
+**Checked in the wrong person?** Choose **Undo** beside his name, under **Recent Check-Ins** or in Rush Mode's list, and confirm.
+
 ### Add a PNM who walks up
 
 1. Go to **Rush**, make sure the right event is selected, and choose **Add PNM**.

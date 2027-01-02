@@ -25,7 +25,7 @@ from .database import (
 from .routes import router
 from .exceptions import AppException, register_exception_handlers
 from .rate_limit import setup_rate_limiting
-from .websocket import manager as ws_manager
+from .websocket import WS_CLOSE_FORBIDDEN, WS_CLOSE_UNAUTHENTICATED, manager as ws_manager
 from .monitoring import init_monitoring, capture_exception
 
 # Configure structured JSON logging for production
@@ -320,10 +320,6 @@ async def health_storage():
     except Exception as e:
         raise HTTPException(status_code=500, detail=f"Storage error: {e}")
 
-# Close codes in the application range, so the client can tell "sign in again"
-# from "this session is not yours" and stop reconnecting on the second.
-WS_CLOSE_UNAUTHENTICATED = 4401
-WS_CLOSE_FORBIDDEN = 4403
 WS_AUTH_TIMEOUT_SECONDS = 10
 
 
@@ -364,7 +360,10 @@ async def _authorize_session_socket(websocket: WebSocket, session_id: str) -> Op
     except Exception:
         # A malformed session id is not a server error, it is not your session.
         return WS_CLOSE_FORBIDDEN
-    return None if member else WS_CLOSE_FORBIDDEN
+    if not member:
+        return WS_CLOSE_FORBIDDEN
+    websocket.state.user_id = str(user_id)  # so that removing him can close this socket
+    return None
 
 
 @app.websocket("/ws/session/{session_id}")
@@ -391,7 +390,7 @@ async def websocket_session(websocket: WebSocket, session_id: str):
         await websocket.close(code=refusal)
         return
 
-    await ws_manager.connect(websocket, session_id)
+    await ws_manager.connect(websocket, session_id, websocket.state.user_id)
     try:
         await websocket.send_text(json.dumps({"type": "auth_ok"}))
         while True:

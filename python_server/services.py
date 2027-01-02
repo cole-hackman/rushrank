@@ -115,6 +115,12 @@ class ChapterService:
             logger.warning(f"Membership verification failed: user_id={user_id}, chapter_id={chapter_id}")
             raise HTTPException(status_code=403, detail="Access denied: You are not a member of this chapter")
     
+    async def verify_not_observer(self, user_id: str, chapter_id: str):
+        """Verify user is a member of the chapter who may change things in it"""
+        role = await self.get_user_role(chapter_id, user_id)
+        if role not in ("admin", "exec", "member"):
+            raise HTTPException(status_code=403, detail="Observers can look but not change anything")
+
     async def verify_admin_access(self, user_id: str, chapter_id: str):
         """Verify user is an admin of the chapter"""
         db = get_db()
@@ -215,6 +221,42 @@ class ChapterService:
             chapter_id, user_id,
         )
         return row["role"] if row else None
+
+    async def remove_member(self, chapter_id: str, membership_id: str, actor_id: str) -> dict:
+        """Take someone out of the chapter. Returns who, for the activity log.
+
+        Only the membership goes. His account, votes, notes and check-ins stay,
+        so the results of past rounds do not change.
+        """
+        async with get_db().transaction() as conn:
+            # Locking every admin makes two removals take turns, and the second
+            # one sees what the first did. So the actor is still an admin here,
+            # and since he cannot remove himself, one admin is always left.
+            rows = await conn.fetch(
+                """SELECT m.id, m.user_id, m.role, u.email::text AS email, u.name
+                     FROM memberships m JOIN users u ON u.id = m.user_id
+                    WHERE m.chapter_id = $1::uuid AND (m.role = 'admin' OR m.id = $2::uuid)
+                    ORDER BY m.id FOR UPDATE OF m""",
+                chapter_id, membership_id,
+            )
+            if not any(r["role"] == "admin" and str(r["user_id"]) == str(actor_id) for r in rows):
+                raise HTTPException(status_code=403, detail="Admin access required")
+            target = next((r for r in rows if str(r["id"]) == str(membership_id)), None)
+            if not target:
+                raise HTTPException(status_code=404, detail="Membership not found")
+            if str(target["user_id"]) == str(actor_id):
+                raise HTTPException(status_code=409, detail="You cannot remove yourself. Ask another admin to do it.")
+            await conn.execute(
+                "UPDATE pnms SET owner_user_id = NULL WHERE chapter_id = $1::uuid AND owner_user_id = $2",
+                chapter_id, target["user_id"],
+            )
+            await conn.execute(
+                "UPDATE bid_lists SET locked_by = NULL, locked_at = NULL WHERE chapter_id = $1::uuid AND locked_by = $2",
+                chapter_id, target["user_id"],
+            )
+            await conn.execute("DELETE FROM memberships WHERE id = $1", target["id"])
+        return {"user_id": str(target["user_id"]), "email": target["email"], "name": target["name"],
+                "role": target["role"]}
 
     async def get_chapter(self, chapter_id: str) -> Optional[dict]:
         """Return raw chapter row as dict, or None."""
@@ -2269,6 +2311,18 @@ class EventService:
         row = await db.execute_one(query, event_id)
         return row is not None
     
+    async def undo_check_in(self, event_id: str, pnm_id: str) -> Optional[dict]:
+        """Take a check-in back. None if he was not checked in at this event."""
+        row = await get_db().execute_one(
+            """DELETE FROM event_attendance a
+                USING events e, pnms p
+                WHERE a.event_id = $1 AND a.pnm_id = $2
+                  AND e.id = a.event_id AND p.id = a.pnm_id AND p.chapter_id = e.chapter_id
+            RETURNING p.name AS pnm, e.name AS event, a.checked_in_at""",
+            event_id, pnm_id,
+        )
+        return dict(row) if row else None
+
     async def mark_attendance(self, attendance_data: AttendanceCreate, checker_id: str) -> Attendance:
         """Mark PNM attendance at event"""
         db = get_db()
@@ -2567,7 +2621,13 @@ class ExportService:
 class NoteService:
     """Notes/comments on PNMs"""
     
-    async def list_notes(self, pnm_id: str) -> List[Note]:
+    @staticmethod
+    def can_delete(author_user_id, user_id: str, role: Optional[str]) -> bool:
+        """Admins, and the author unless he only observes now."""
+        return role == "admin" or (role in ("exec", "member") and str(author_user_id) == str(user_id))
+
+    async def list_notes(self, pnm_id: str, user_id: Optional[str] = None, role: Optional[str] = None) -> List[Note]:
+        """Notes on a PNM, as seen by this user of the PNM's chapter"""
         db = get_db()
         rows = await db.execute_query("""
             SELECT n.id, n.pnm_id, n.author_user_id, n.body, n.anonymous,
@@ -2589,6 +2649,8 @@ class NoteService:
                 anonymous=r["anonymous"],
                 likes_count=r["likes_count"] or 0,
                 created_at=r["created_at"],
+                # Says nothing about who wrote it: true only for him and admins.
+                can_delete=self.can_delete(r["author_user_id"], user_id, role),
             )
             for r in rows
         ]
@@ -2608,6 +2670,7 @@ class NoteService:
             anonymous=row["anonymous"],
             likes_count=row["likes_count"] or 0,
             created_at=row["created_at"],
+            can_delete=True,
         )
     
     async def delete_note(self, note_id: str) -> bool:

@@ -158,6 +158,13 @@ if (MS) {
     body: { role: "exec" }, expect: 200, knownIf: (r) => r.status === 400, note: "exec cannot be assigned through the API",
   });
   await t("PUT /memberships/{membership_id}", "admin", `/memberships/${MS}?chapter_id=${C}`, { body: { role: "member" }, expect: 200, note: "restore" });
+  const OWN = msList.find((m) => m.email === admin.email)?.id;
+  await t("DELETE /memberships/{membership_id}", "none", `/memberships/${MS}?chapter_id=${C}`, { expect: DENIED });
+  await t("DELETE /memberships/{membership_id}", "member", `/memberships/${MS}?chapter_id=${C}`, { expect: 403 });
+  await t("DELETE /memberships/{membership_id}", "other", `/memberships/${MS}?chapter_id=${C}`, { expect: 403, note: "another chapter" });
+  await t("DELETE /memberships/{membership_id}", "admin", `/memberships/${OWN}?chapter_id=${C}`, { expect: 409, note: "himself" });
+  await t("DELETE /memberships/{membership_id}", "admin", `/memberships/${MS}?chapter_id=${C}`, { expect: 200 });
+  sql(`insert into memberships (id, user_id, chapter_id, role) values ('${MS}', '${targetMs.user_id}', '${C}', 'member')`);
 } else {
   results.push({ op: "PUT /memberships/{membership_id}", outcome: "FAIL", detail: "could not find the target membership id in GET /memberships" });
   console.log("  FAIL could not find the target membership id in GET /memberships");
@@ -276,7 +283,11 @@ const NOTE = noteRes.json?.id || sql(`select id::text from pnm_notes where pnm_i
   }
 }
 await t("DELETE /notes/{note_id}", "none", `/notes/${NOTE}`, { expect: DENIED });
-await t("DELETE /notes/{note_id}", "member", `/notes/${NOTE}`, { expect: 403 });
+await t("DELETE /notes/{note_id}", "exec", `/notes/${NOTE}`, { expect: 403, note: "someone else's note" });
+{
+  const own = await raw(member, "POST", `/api/v1/pnms/${P2}/notes`, { body: { pnm_id: P2, body: `e2e own ${stamp}`, anonymous: true } });
+  await t("DELETE /notes/{note_id}", "member", `/notes/${own.json?.id}`, { expect: 200, note: "his own note" });
+}
 await t("DELETE /notes/{note_id}", "admin", `/notes/${NOTE}`, { expect: [200, 204] });
 
 // Import (dry run only writes nothing)
@@ -404,6 +415,10 @@ await t("GET /events/{event_id}/attendance", "member", `/events/${EV}/attendance
 await t("POST /events/{event_id}/attendance", "none", `/events/${EV2}/attendance`, { body: { event_id: EV2, pnm_id: P2 }, expect: DENIED });
 await t("POST /events/{event_id}/attendance", "member", `/events/${EV2}/attendance`, { body: { event_id: EV2, pnm_id: P2 }, expect: OK });
 await t("POST /events/{event_id}/attendance", "member", `/events/${EV2}/attendance`, { body: { event_id: EV2, pnm_id: P2 }, expect: 400, note: "already checked in" });
+await t("DELETE /events/{event_id}/attendance/{pnm_id}", "none", `/events/${EV2}/attendance/${P2}`, { expect: DENIED });
+await t("DELETE /events/{event_id}/attendance/{pnm_id}", "other", `/events/${EV2}/attendance/${P2}`, { expect: 403, note: "another chapter" });
+await t("DELETE /events/{event_id}/attendance/{pnm_id}", "member", `/events/${EV2}/attendance/${P2}`, { expect: 200 });
+await t("DELETE /events/{event_id}/attendance/{pnm_id}", "member", `/events/${EV2}/attendance/${P2}`, { expect: 404, note: "not checked in" });
 await t("POST /events/export", "none", `/events/export?chapter_id=${C}`, { expect: DENIED });
 await t("POST /events/export", "member", `/events/export?chapter_id=${C}`, { expect: 403 });
 await t("POST /events/export", "admin", `/events/export?chapter_id=${C}`, { expect: 200 });

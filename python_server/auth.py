@@ -195,6 +195,11 @@ _SAFE_METHODS = frozenset({"GET", "HEAD", "OPTIONS"})
 _observer_cache = SimpleCache(default_ttl=60)
 
 
+def forget_role(user_id: str) -> None:
+    """His memberships changed: work out again what he may do."""
+    _observer_cache.delete(user_id)
+
+
 async def _is_observer_only(user_id: str) -> bool:
     """True when every one of this user's memberships is `observer`.
 

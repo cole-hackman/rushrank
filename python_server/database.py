@@ -3,6 +3,7 @@ Database connection and utilities for FastAPI + Supabase
 """
 import asyncpg
 import os
+from contextlib import asynccontextmanager
 from typing import Optional
 from urllib.parse import parse_qsl, unquote, urlsplit
 import logging
@@ -160,6 +161,16 @@ class DatabaseManager:
         """Execute a command (INSERT, UPDATE, DELETE)"""
         async with self.pool.acquire() as conn:
             return await conn.execute(query, *args)
+
+    @asynccontextmanager
+    async def transaction(self):
+        """A connection whose statements all take effect, or none do.
+
+        Call audit.record after this block, never inside it (see audit.py).
+        """
+        async with self.pool.acquire() as conn:
+            async with conn.transaction():
+                yield conn
 
 # Global database manager instance
 db_manager: Optional[DatabaseManager] = None

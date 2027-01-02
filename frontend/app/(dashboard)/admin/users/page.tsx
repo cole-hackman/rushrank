@@ -5,12 +5,14 @@
  * Features:
  * - List all chapter members with stats
  * - Role management (admin/member/observer)
+ * - Remove someone from the chapter
  * - Search and filter by role
  * - Invite member functionality (stub)
  */
 import { useEffect, useState, useMemo } from "react";
 import { api, getChapterId } from "@/lib/api";
 import { useToast } from "@/components/ToastProvider";
+import { useConfirm } from "@/components/ConfirmProvider";
 import { Button } from "@/ui/components/Button";
 import { TextField } from "@/ui/components/TextField";
 import { Table } from "@/ui/components/Table";
@@ -27,6 +29,7 @@ type Membership = {
   id: string;
   user_id: string;
   email: string;
+  name: string | null;
   role: string;
   created_at: string | null;
   user_created_at: string | null;
@@ -34,6 +37,9 @@ type Membership = {
 
 export default function UsersPage() {
   const { toast } = useToast();
+  const confirm = useConfirm();
+  const [myUserId, setMyUserId] = useState<string | null>(null);
+  const [removing, setRemoving] = useState<string | null>(null);
   const [chapterId, setChapterId] = useState<string | null>(null);
   const [memberships, setMemberships] = useState<Membership[]>([]);
   const [loading, setLoading] = useState(true);
@@ -49,6 +55,7 @@ export default function UsersPage() {
       try {
         const cid = await getChapterId();
         setChapterId(cid);
+        setMyUserId((await api<{ user_id: string }>("/me")).user_id);
       } catch (e: any) {
         toast({ title: "Failed to load chapter", description: e?.message });
       }
@@ -86,6 +93,28 @@ export default function UsersPage() {
     } catch (e: any) {
       toast({ title: "Failed to update role", description: e?.message });
       throw e;
+    }
+  };
+
+  const handleRemove = async (membership: Membership) => {
+    const who = membership.name ? `${membership.name} (${membership.email})` : membership.email;
+    const ok = await confirm({
+      title: `Remove ${who}?`,
+      description:
+        "They lose access to the chapter right away. Their past votes and notes stay, so results do not change. You can invite them again later.",
+      confirmLabel: "Remove",
+      destructive: true,
+    });
+    if (!ok) return;
+    setRemoving(membership.id);
+    try {
+      await api(`/memberships/${membership.id}?chapter_id=${chapterId}`, { method: "DELETE" });
+      toast({ title: "Removed from the chapter", description: who });
+      await loadMemberships();
+    } catch (e: any) {
+      toast({ title: "Not removed", description: e?.message });
+    } finally {
+      setRemoving(null);
     }
   };
 
@@ -426,12 +455,25 @@ export default function UsersPage() {
                       </span>
                     </Table.Cell>
                     <Table.Cell>
-                      <UserRoleEditor
-                        currentRole={membership.role}
-                        membershipId={membership.id}
-                        chapterId={chapterId || ""}
-                        onRoleChange={handleRoleChange}
-                      />
+                      <div className="flex items-center gap-2">
+                        <UserRoleEditor
+                          currentRole={membership.role}
+                          membershipId={membership.id}
+                          chapterId={chapterId || ""}
+                          onRoleChange={handleRoleChange}
+                        />
+                        {myUserId && membership.user_id !== myUserId && (
+                          <button
+                            type="button"
+                            onClick={() => handleRemove(membership)}
+                            disabled={removing === membership.id}
+                            aria-label={`Remove ${membership.name || membership.email}`}
+                            className="rounded-md px-3 py-1.5 text-sm font-medium text-error-700 hover:bg-error-50 disabled:opacity-50 touch:min-h-[44px]"
+                          >
+                            {removing === membership.id ? "Removing..." : "Remove"}
+                          </button>
+                        )}
+                      </div>
                     </Table.Cell>
                   </Table.Row>
                 ))}
