@@ -265,7 +265,8 @@ for (let i = 0; i < PNMS_TO_RUN; i++) {
             count(*) filter (where value='UNKNOWN')
      from votes where round_id='${roundId}' and pnm_id='${pnmId}'`
   )[0].map(Number);
-  const dbCollected = Number(sql(`select count(distinct voter_user_id) from votes where round_id='${roundId}'`)[0][0]);
+  // Progress is per PNM: who is in for the one on screen, not for the round.
+  const dbCollected = Number(sql(`select count(*) from votes where round_id='${roundId}' and pnm_id='${pnmId}'`)[0][0]);
 
   const castFrames = (sink) => sink.frames.filter((f) => f.type === "vote_cast" && f.pnm_id === pnmId && f.at >= mark);
   const chairCasts = castFrames(chairSink);
@@ -327,6 +328,14 @@ for (let i = 0; i < PNMS_TO_RUN; i++) {
     const hs = await Promise.all(clients.map((c) => headingOf(c.page)));
     return hs.every((h) => h === nextName);
   }, 5000);
+  // Nobody has voted on the new PNM, so nobody's bar may carry the last count over.
+  const zeroed = await until(async () => {
+    const pages = [chairPage, ...clients.map((c) => c.page)];
+    const bars = await Promise.all(pages.map((p) => p.getByText(/^\s*0\s*\/\s*\d+\s*$/).first().isVisible().catch(() => false)));
+    return bars.every(Boolean);
+  }, 5000);
+  if (zeroed) pass(`advance ${i + 1}: "Votes Collected" starts again at 0 on every screen`);
+  else note("high", "Votes Collected kept the last PNM's count", `after advancing to "${nextName}"`);
   if (swapped) pass(`advance ${i + 1}: every voter's card changed to "${nextName}"`);
   else note("high", "Voter cards did not follow pnm_advance", `expected "${nextName}" on all ${clients.length} screens`);
 

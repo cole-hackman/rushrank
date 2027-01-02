@@ -93,7 +93,6 @@ export interface Vote {
   user_id: string;
   choice: VoteChoice;
   favorite: boolean;
-  anonymous?: boolean;
   created_at: string;
 }
 

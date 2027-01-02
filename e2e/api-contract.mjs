@@ -550,11 +550,12 @@ await t("POST /votes", "member", "/votes", { body: { round_id: SR, pnm_id: cur.j
 await t("POST /sessions/{session_id}/lock", "admin", `/sessions/${S}/lock`, { body: { locked: false }, expect: 200, note: "unlock" });
 await t("POST /votes", "member", "/votes", { body: { round_id: SR, pnm_id: cur.json?.pnm?.id, choice: "YES" }, expect: 200, note: "unlocked session" });
 {
-  // "Anonymous" sessions: does the admin-only patterns endpoint still attribute votes?
-  const rows = sql(`select count(*) from votes where round_id='${SR}' and voter_user_id='${member.id}'`)[0][0];
-  if (Number(rows) > 0) {
-    known.push({ op: "POST /sessions", as: "admin", status: 200, note: "anonymous:true still stores voter_user_id on every vote; the flag changes nothing" });
-    console.log("  known admin  POST /sessions anonymous:true -> votes are still stored against the voter");
+  // Votes are never anonymous, so a session must not say it is, even when an
+  // old client still asks for it.
+  const stored = sql(`select anonymous from sessions where id='${S}'`)[0][0];
+  if (stored !== "f" || "anonymous" in (ss.json ?? {})) {
+    results.push({ op: "POST /sessions", as: "admin", outcome: "FAIL", detail: `anonymous:true was kept (stored ${stored})` });
+    console.log("  FAIL POST /sessions kept anonymous:true");
   }
 }
 await t("POST /sessions/{session_id}/advance", "none", `/sessions/${S}/advance`, { expect: DENIED });

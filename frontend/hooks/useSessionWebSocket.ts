@@ -32,9 +32,8 @@ type SessionMessage = {
     no: number;
     unknown: number;
     favorites: number;
-    // How many distinct members have voted in this round -- drives the chair's
-    // progress bar, which was previously frozen at whatever it was when the
-    // session was created.
+    // How many of the members who can vote have voted on this PNM. Drives the
+    // progress bar and the projector.
     votes_collected?: number;
   };
   round_id?: string;

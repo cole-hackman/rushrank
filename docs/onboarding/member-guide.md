@@ -136,7 +136,7 @@ Sometimes the rush chair opens a round outside a meeting. Tap **Voting**, then *
 | **Tapping the star without voting counts as a "Don't Know" vote.** | Vote first, then star. |
 | **The star still looks tappable when voting is locked,** then shows "Failed to favorite". | Wait for the next PNM. |
 | **You cannot see how you already voted on the current PNM,** and the "Your Progress" counts reset if you reload the page. | If unsure, vote again. Your latest vote replaces the earlier one. |
-| **A session marked "Anonymous" is not anonymous.** Your votes are stored against your account as usual. | Assume admins can see your voting pattern. |
+| **Voting is not anonymous.** Your votes are stored against your account as usual. | Assume admins can see your voting pattern. |
 | **The timer on your phone may not restart** when the chair moves to the next PNM. | Go by the chair. |
 | **If your screen says "Polling" when the session ends, you are not taken to the results.** | Open Results yourself (on a laptop, or ask the chair for the link). |
 | **There is no Results button on a phone.** | You are taken there after a session. Otherwise use a laptop. |

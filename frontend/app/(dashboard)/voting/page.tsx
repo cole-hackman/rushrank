@@ -56,7 +56,6 @@ type Session = {
   total_voters?: number;
   is_chair?: boolean;
   timer_seconds?: number | null;
-  anonymous?: boolean;
 };
 
 type VoteChoice = "YES" | "NO" | "UNKNOWN";
@@ -90,7 +89,6 @@ export default function VotingPage() {
   const [sessionPNM, setSessionPNM] = useState<PNM | null>(null);
   const [joinCode, setJoinCode] = useState("");
   const [startTimer, setStartTimer] = useState(180);
-  const [startAnonymous, setStartAnonymous] = useState(false);
   const [sessionLoading, setSessionLoading] = useState(false);
   const [isChair, setIsChair] = useState(false);
 
@@ -101,6 +99,8 @@ export default function VotingPage() {
   // Numbers each /current request and each advance. `shown` is the newest one on
   // screen: a reply older than that has been overtaken.
   const currentTicketRef = useRef({ last: 0, shown: 0 });
+  // Who is on screen right now, for socket messages that arrive between renders.
+  const shownPnmIdRef = useRef<string | null>(null);
 
   // The choice shown for the PNM on screen. Set the moment the brother taps, and
   // taken back if the server refuses the vote.
@@ -263,12 +263,14 @@ export default function VotingPage() {
         timer_seconds?: number | null;
         timer_remaining?: number | null;
         votes_collected?: number;
+        total_voters?: number;
         next_photo_url?: string | null;
       }>(`/sessions/${id}/current`);
       // The chair moved on, or a newer reply came first, while this one was on
       // its way. Showing it would put this phone back on the previous PNM.
       if (ticket < tickets.shown) return;
       tickets.shown = ticket;
+      shownPnmIdRef.current = res?.pnm?.id ?? null;
       setSessionPNM(res?.pnm || null);
       setNextPhotoUrl(res?.next_photo_url ?? null);
       if (res?.locked !== undefined || res?.votes_collected !== undefined) {
@@ -282,6 +284,7 @@ export default function VotingPage() {
                 ...(res.votes_collected !== undefined
                   ? { votes_collected: res.votes_collected }
                   : {}),
+                ...(res.total_voters !== undefined ? { total_voters: res.total_voters } : {}),
               }
             : prev
         );
@@ -389,7 +392,6 @@ export default function VotingPage() {
         body: {
           chapter_id: chapterId,
           timer_seconds: startTimer,
-          anonymous: startAnonymous,
           swipe_mode: true,
         },
       });
@@ -414,7 +416,10 @@ export default function VotingPage() {
       setIsChair(joined.is_chair || false);
       // Show the card from the join response at once, then fetch the clock: the
       // join response has none, and the server refuses votes after time is up.
-      if (joined.current_pnm) setSessionPNM(joined.current_pnm);
+      if (joined.current_pnm) {
+        shownPnmIdRef.current = joined.current_pnm.id;
+        setSessionPNM(joined.current_pnm);
+      }
       toast({ title: "Joined session" });
       await fetchSessionCurrent(joined.id);
     } catch (e: any) {
@@ -510,6 +515,9 @@ export default function VotingPage() {
     // A new PNM: the clock restarts for everyone, not only the chair.
     if (extra?.timer_remaining !== undefined) setTimerRemaining(extra.timer_remaining ?? null);
     setNextPhotoUrl(extra?.next_photo_url ?? null);
+    // Nobody has voted on the next one yet.
+    shownPnmIdRef.current = pnmId;
+    setSession((prev) => (prev ? { ...prev, votes_collected: 0 } : prev));
     if (pnm) {
       setSessionPNM(pnm);
     } else if (pnmId) {
@@ -522,8 +530,10 @@ export default function VotingPage() {
 
   // The chair's progress bar was set once at session creation and never moved,
   // because the backend defined broadcast_vote_cast and never called it.
-  const handleWsVoteCast = useCallback((_pnmId: string, tallies?: { votes_collected?: number }) => {
+  const handleWsVoteCast = useCallback((pnmId: string, tallies?: { votes_collected?: number }) => {
     if (tallies?.votes_collected === undefined) return;
+    // A late vote on the PNM before this one says nothing about this one.
+    if (pnmId !== shownPnmIdRef.current) return;
     setSession((prev) => (prev ? { ...prev, votes_collected: tallies.votes_collected } : prev));
   }, []);
 
@@ -636,7 +646,7 @@ export default function VotingPage() {
   const activePNM = activeTab === "open" ? openPNM : sessionPNM;
 
   return (
-    <div className="flex w-full flex-col gap-6">
+    <div className="-mt-3 flex w-full flex-col gap-3 sm:mt-0 sm:gap-6">
       <Tabs>
         <Tabs.Item active={activeTab === "session"} onClick={() => setActiveTab("session")}>
           Live Session
@@ -709,15 +719,6 @@ export default function VotingPage() {
                   <div className="rounded-xl border border-beta-gray/30 bg-white p-6 shadow-sm">
                     <div className="mb-4 text-xl font-semibold text-beta-navy">Start Session</div>
                     <div className="space-y-4">
-                      <label className="flex items-center gap-3 text-sm text-beta-gray touch:min-h-[44px]">
-                        <input
-                          type="checkbox"
-                          checked={startAnonymous}
-                          onChange={(e) => setStartAnonymous(e.target.checked)}
-                          className="h-4 w-4 rounded border-beta-gray/60 text-beta-navy focus:ring-beta-navy"
-                        />
-                        <span>Anonymous votes</span>
-                      </label>
                       <div className="flex items-center gap-3 text-sm text-beta-gray">
                         <Clock className="h-5 w-5 text-beta-navy" />
                         <input
@@ -753,19 +754,19 @@ export default function VotingPage() {
                 </div>
               ) : (
 
-                <div className="space-y-6">
+                <div className="space-y-3 sm:space-y-6">
                   {/* Wraps on a phone. The room reads the join code off this
                       card, and at 390px the title used to break over two
                       lines and push the code out of line with its label. */}
-                  <div className="flex flex-wrap items-start justify-between gap-3 rounded-xl border border-beta-gray/30 bg-white p-5 shadow-sm">
-                    <div className="min-w-0 space-y-1">
-                      <div className="whitespace-nowrap text-xl font-semibold text-beta-navy">Live Voting Session</div>
+                  <div className="flex flex-wrap items-start justify-between gap-x-3 gap-y-2 rounded-xl border border-beta-gray/30 bg-white px-3 py-2 shadow-sm sm:p-5">
+                    <div className="min-w-0 sm:space-y-1">
+                      <div className="hidden whitespace-nowrap text-xl font-semibold text-beta-navy sm:block">Live Voting Session</div>
                       <div className="flex items-center gap-2 whitespace-nowrap text-sm text-beta-gray">
                         <span>Join Code:</span>
                         <span className="font-mono font-semibold tracking-widest text-beta-navy">{session.join_code}</span>
                       </div>
                     </div>
-                    <div className="flex flex-wrap items-center gap-2">
+                    <div className="flex flex-wrap items-center gap-1 sm:gap-2">
                     {timerRemaining !== null && (
                       <Badge
                         variant={timerRemaining <= 15 ? "warning" : "neutral"}
@@ -773,9 +774,6 @@ export default function VotingPage() {
                       >
                         {Math.floor(timerRemaining / 60)}:{String(timerRemaining % 60).padStart(2, "0")}
                       </Badge>
-                    )}
-                    {session.anonymous && (
-                      <Badge variant="neutral" className="text-sm">Anonymous</Badge>
                     )}
                     <Badge variant={session.locked ? "warning" : "success"} className="text-sm">
                       {session.locked ? "Locked" : "Active"}
@@ -971,6 +969,10 @@ export default function VotingPage() {
   );
 }
 
+// The photo takes whatever height the screen has left once the bars, the session
+// header and the three buttons are counted, so nobody scrolls to vote.
+const PHOTO_HEIGHT = "h-[clamp(200px,calc(100dvh-376px),500px)] sm:h-[clamp(200px,calc(100dvh-384px),500px)]";
+
 function VoteCard({
   pnm,
   dragDirection,
@@ -991,7 +993,7 @@ function VoteCard({
   if (!pnm) return null;
 
   return (
-    <div className="flex w-full flex-col items-center gap-6 rounded-xl border border-beta-gray/30 bg-white p-6 shadow-lg">
+    <div className="flex w-full flex-col items-center gap-3 rounded-xl border border-beta-gray/30 bg-white p-3 shadow-lg sm:gap-6 sm:p-6">
       <div className="relative w-full max-w-[520px] overflow-hidden rounded-xl bg-beta-surface shadow-lg">
         <AnimatePresence>
           <motion.div
@@ -1011,17 +1013,18 @@ function VoteCard({
           >
             {pnm.photo_url ? (
               // eslint-disable-next-line @next/next/no-img-element
-              <img src={pnm.photo_url} alt={pnm.name} className="h-[500px] w-full object-cover" />
+              <img src={pnm.photo_url} alt={pnm.name} className={cn(PHOTO_HEIGHT, "w-full object-cover")} />
             ) : (
-              <div className="flex h-[500px] w-full items-center justify-center bg-gradient-to-br from-beta-navy/10 to-beta-navy/5 text-6xl font-bold text-beta-navy">
+              <div className={cn(PHOTO_HEIGHT, "flex w-full items-center justify-center bg-gradient-to-br from-beta-navy/10 to-beta-navy/5 text-6xl font-bold text-beta-navy")}>
                 {pnm.name.slice(0, 2).toUpperCase()}
               </div>
             )}
-            <div className="absolute inset-0 bg-gradient-to-t from-[#162238] via-transparent to-transparent opacity-80" />
-            <div className="absolute bottom-0 left-0 right-0 flex flex-col gap-3 px-6 py-6 text-white">
+            {/* Over the photo, so a swipe moves the card and not the image itself. */}
+            <div className="absolute inset-0" />
+            <div className="absolute bottom-0 left-0 right-0 flex flex-col gap-2 bg-gradient-to-t from-[#162238] via-[#162238]/85 via-60% to-transparent px-4 pb-4 pt-10 text-white sm:gap-3 sm:px-6 sm:pb-6">
               <div className="flex items-start justify-between gap-4">
                 <div className="flex-1">
-                  <h2 className="text-3xl font-bold leading-tight">{pnm.name}</h2>
+                  <h2 className="text-2xl font-bold leading-tight [text-shadow:0_1px_4px_rgb(0_0_0/0.8)] sm:text-3xl">{pnm.name}</h2>
                   {pnm.bio && <p className="mt-2 text-sm leading-relaxed text-white/90">{pnm.bio}</p>}
                 </div>
                 <IconButton
@@ -1046,30 +1049,17 @@ function VoteCard({
                 </div>
               )}
               <div className="flex flex-wrap items-center gap-2">
-                {pnm.major && (
-                  <Badge variant="neutral" className="bg-white/20 text-white backdrop-blur-sm">
-                    {pnm.major}
-                  </Badge>
-                )}
-                {pnm.hometown && (
-                  <Badge variant="neutral" className="bg-white/20 text-white backdrop-blur-sm">
-                    {pnm.hometown}
-                  </Badge>
-                )}
-                {pnm.year && (
-                  <Badge variant="neutral" className="bg-white/20 text-white backdrop-blur-sm">
-                    {pnm.year}
-                  </Badge>
-                )}
-                {pnm.tags && pnm.tags.length > 0 && (
-                  <>
-                    {pnm.tags.slice(0, 3).map((tag, idx) => (
-                      <Badge key={idx} variant="neutral" className="bg-white/20 text-white backdrop-blur-sm">
-                        {tag}
-                      </Badge>
-                    ))}
-                  </>
-                )}
+                {[pnm.major, pnm.hometown, pnm.year, ...(pnm.tags ?? []).slice(0, 3)]
+                  .filter(Boolean)
+                  .map((label, idx) => (
+                    // Dark enough for white text to read over a bright photo.
+                    <span
+                      key={idx}
+                      className="max-w-full truncate rounded-md bg-black/70 px-2 py-1 text-xs font-medium text-white"
+                    >
+                      {label}
+                    </span>
+                  ))}
               </div>
             </div>
           </motion.div>
