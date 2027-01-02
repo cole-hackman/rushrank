@@ -51,11 +51,12 @@ const ACTIONS: Record<string, { label: string; icon: React.ReactNode; tone: stri
   "pnm.delete": { label: "Deleted a PNM", icon: <FeatherTrash2 />, tone: "text-error-600" },
   "membership.role_change": { label: "Changed a role", icon: <FeatherShield />, tone: "text-warning-600" },
   "bid_list.finalize": { label: "Finalized the bid list", icon: <FeatherListChecks />, tone: "text-success-700" },
+  "bid_list.cap_change": { label: "Changed the bid cap", icon: <FeatherListChecks />, tone: "text-brand-600" },
 };
 
 export default function AuditLogPage() {
   return (
-    <AdminProtected>
+    <AdminProtected allowExec>
       <AuditLog />
     </AdminProtected>
   );
@@ -241,6 +242,9 @@ function describe(entry: AuditEntry): string | null {
   }
   if (action === "round.create") {
     return `${after?.type ?? "round"} with ${after?.pnm_count ?? 0} PNMs`;
+  }
+  if (action === "bid_list.cap_change") {
+    return `${before?.bid_cap ?? "no cap"} → ${after?.bid_cap ?? "no cap"}`;
   }
   return null;
 }

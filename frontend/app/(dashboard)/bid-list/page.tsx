@@ -31,6 +31,7 @@ import {
   BidBucket,
   BidListEntry,
   BidListWithEntries,
+  setBidCap,
   setBidOutcome,
   type BidOutcome,
   acquireBidListLock,
@@ -227,6 +228,76 @@ function BucketColumn({
   );
 }
 
+const CAP_HINT = "A whole number from 1 to 500, or empty for no cap.";
+
+/** The cap as typed: a number, null for none, or undefined when it is neither. */
+function parseCap(text: string): number | null | undefined {
+  const trimmed = text.trim();
+  if (!trimmed) return null;
+  const n = Number(trimmed);
+  return /^\d+$/.test(trimmed) && n >= 1 && n <= 500 ? n : undefined;
+}
+
+const capInputClass =
+  "h-9 w-24 rounded-lg border border-border bg-card px-3 text-body text-default-font touch:min-h-[44px]";
+
+function CapEditor({ cap, onSave }: { cap: number | null; onSave: (cap: number | null) => Promise<boolean> }) {
+  const [editing, setEditing] = useState(false);
+  const [text, setText] = useState("");
+  const [saving, setSaving] = useState(false);
+  const value = parseCap(text);
+
+  if (!editing) {
+    return (
+      <button
+        type="button"
+        onClick={() => {
+          setText(cap === null ? "" : String(cap));
+          setEditing(true);
+        }}
+        className="text-body font-medium text-brand-700 underline underline-offset-2 touch:min-h-[44px]"
+      >
+        {cap === null ? "Set a bid cap" : "Change cap"}
+      </button>
+    );
+  }
+  return (
+    <form
+      className="flex flex-wrap items-center gap-2"
+      onSubmit={async (e) => {
+        e.preventDefault();
+        if (value === undefined) return;
+        setSaving(true);
+        if (await onSave(value)) setEditing(false);
+        setSaving(false);
+      }}
+    >
+      <label htmlFor="bid-cap" className="text-body text-subtext-color">
+        Bid cap
+      </label>
+      <input
+        id="bid-cap"
+        inputMode="numeric"
+        autoFocus
+        value={text}
+        onChange={(e) => setText(e.target.value)}
+        aria-invalid={value === undefined}
+        aria-describedby="bid-cap-hint"
+        className={capInputClass}
+      />
+      <Button size="small" type="submit" disabled={saving || value === undefined} className="touch:min-h-[44px]">
+        Save
+      </Button>
+      <Button size="small" type="button" variant="neutral-tertiary" onClick={() => setEditing(false)} className="touch:min-h-[44px]">
+        Cancel
+      </Button>
+      <span id="bid-cap-hint" className={`text-caption ${value === undefined ? "text-danger" : "text-subtext-color"}`}>
+        {CAP_HINT}
+      </span>
+    </form>
+  );
+}
+
 function BidListBoard() {
   const { toast } = useToast();
   const confirm = useConfirm();
@@ -237,12 +308,13 @@ function BidListBoard() {
   const [hasLock, setHasLock] = useState(false);
   const [dragging, setDragging] = useState<BidListEntry | null>(null);
   const [busy, setBusy] = useState(false);
+  const [newCap, setNewCap] = useState("");
   const heldRef = useRef(false);
 
   const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 6 } }));
 
-  const load = useCallback(async () => {
-    setLoading(true);
+  const load = useCallback(async ({ quiet = false } = {}) => {
+    if (!quiet) setLoading(true);
     try {
       const res = await getBidList();
       setData(res);
@@ -390,10 +462,24 @@ function BidListBoard() {
     }
   };
 
+  const saveCap = async (cap: number | null) => {
+    try {
+      await setBidCap(cap);
+      await load({ quiet: true });
+      toast({ title: cap === null ? "Bid cap removed" : `Bid cap set to ${cap}` });
+      return true;
+    } catch (e: any) {
+      toast({ title: "Could not save the bid cap", description: e?.message });
+      return false;
+    }
+  };
+
   const seedFromRound = async (roundId: string) => {
+    const bid_cap = parseCap(newCap);
+    if (bid_cap === undefined) return;
     setBusy(true);
     try {
-      await createBidList({ source_round_id: roundId, name: "Bid List" });
+      await createBidList({ source_round_id: roundId, name: "Bid List", bid_cap });
       await load();
       toast({ title: "Bid list created", description: "Seeded from round results." });
     } catch (e: any) {
@@ -420,11 +506,31 @@ function BidListBoard() {
           </p>
         ) : (
           <div className="mt-6 flex flex-col items-center gap-2">
+            <div className="mb-4 flex flex-col items-center gap-1">
+              <label htmlFor="new-bid-cap" className="text-body-bold font-body-bold text-default-font">
+                How many bids can you give? (optional)
+              </label>
+              <input
+                id="new-bid-cap"
+                inputMode="numeric"
+                value={newCap}
+                onChange={(e) => setNewCap(e.target.value)}
+                aria-invalid={parseCap(newCap) === undefined}
+                aria-describedby="new-bid-cap-hint"
+                className={cn(capInputClass, "text-center")}
+              />
+              <span
+                id="new-bid-cap-hint"
+                className={`text-caption ${parseCap(newCap) === undefined ? "text-danger" : "text-subtext-color"}`}
+              >
+                {CAP_HINT} You can change it later.
+              </span>
+            </div>
             {rounds.slice(0, 5).map((r) => (
               <Button
                 key={r.id}
                 variant="neutral-secondary"
-                disabled={busy}
+                disabled={busy || parseCap(newCap) === undefined}
                 onClick={() => seedFromRound(r.id)}
                 className="w-full max-w-sm"
               >
@@ -448,7 +554,7 @@ function BidListBoard() {
             {bidCap !== null && ` of ${bidCap}`} · {byBucket.maybe.length} undecided ·{" "}
             {byBucket.cut.length} cut
           </p>
-          {tally && inPlay > 0 && (
+          {tally && (inPlay > 0 || tally.remaining !== null) && (
             <p className="mt-1 text-body text-subtext-color">
               <span className="text-body-bold font-body-bold text-success-700">
                 {tally.accepted} accepted
@@ -465,6 +571,9 @@ function BidListBoard() {
               )}
             </p>
           )}
+          <div className="mt-2">
+            <CapEditor cap={bidCap} onSave={saveCap} />
+          </div>
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
@@ -572,7 +681,7 @@ function BidListBoard() {
 
 export default function BidListPage() {
   return (
-    <AdminProtected>
+    <AdminProtected allowExec>
       <BidListBoard />
     </AdminProtected>
   );

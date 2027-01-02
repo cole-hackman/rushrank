@@ -17,71 +17,66 @@ import { ChapterThemeProvider } from "@/components/ChapterThemeProvider";
 import Link from "next/link";
 import { BottomNav } from "@/components/BottomNav";
 
-const ADMIN_STATUS_CACHE_KEY = "rushapp_admin_status";
-const ADMIN_STATUS_CACHE_EXPIRY = 5 * 60 * 1000; // 5 minutes
+const ROLE_CACHE_KEY = "rushapp_role";
+const ROLE_CACHE_EXPIRY = 5 * 60 * 1000; // 5 minutes
 
-function getCachedAdminStatus(): boolean | null {
-  if (typeof window === "undefined") return null;
+type ManagingRole = "admin" | "exec" | null;
+
+function getCachedRole(): ManagingRole | undefined {
   try {
-    const cached = localStorage.getItem(ADMIN_STATUS_CACHE_KEY);
-    if (!cached) return null;
-    
-    const { isAdmin, timestamp } = JSON.parse(cached);
-    const now = Date.now();
-    
-    // Check if cache is expired
-    if (now - timestamp > ADMIN_STATUS_CACHE_EXPIRY) {
-      localStorage.removeItem(ADMIN_STATUS_CACHE_KEY);
-      return null;
-    }
-    
-    return isAdmin;
+    const cached = localStorage.getItem(ROLE_CACHE_KEY);
+    if (!cached) return undefined;
+    const { role, timestamp } = JSON.parse(cached);
+    if (Date.now() - timestamp > ROLE_CACHE_EXPIRY) return undefined;
+    return role === "admin" || role === "exec" ? role : null;
   } catch {
-    return null;
+    return undefined;
   }
 }
 
-function setCachedAdminStatus(isAdmin: boolean): void {
-  if (typeof window === "undefined") return;
+function setCachedRole(role: ManagingRole): void {
   try {
-    localStorage.setItem(ADMIN_STATUS_CACHE_KEY, JSON.stringify({
-      isAdmin,
-      timestamp: Date.now()
-    }));
+    localStorage.setItem(ROLE_CACHE_KEY, JSON.stringify({ role, timestamp: Date.now() }));
   } catch {
     // Ignore localStorage errors
   }
 }
 
+// The admin menu, on desktop and phone. Exec sees only what the server lets
+// them use; their pages opt in with <AdminProtected allowExec>.
+const ADMIN_LINKS = [
+  { label: "Settings", href: "/settings", icon: Settings },
+  { label: "Tag Management", href: "/admin/tags", icon: Tag },
+  { label: "User Management", href: "/admin/users", icon: Users },
+  { label: "Duplicates", href: "/admin/duplicates", icon: GitMerge },
+  { label: "Bid List", href: "/bid-list", icon: ListChecks, exec: true },
+  { label: "Activity Log", href: "/admin/audit", icon: ScrollText, exec: true },
+  { label: "Analytics", href: "/analytics", icon: BarChart3 },
+];
+
 export default function DashboardLayout({ children }: { children: React.ReactNode }) {
   const router = useRouter();
   const pathname = usePathname();
-  const [isAdmin, setIsAdmin] = useState(false);
-  const [adminCheckReady, setAdminCheckReady] = useState(false);
+  const [role, setRole] = useState<ManagingRole>(null);
+  const isAdmin = role === "admin";
+  const adminLinks = role ? ADMIN_LINKS.filter((link) => isAdmin || link.exec) : [];
 
   useEffect(() => {
-    // Check cache first
-    const cached = getCachedAdminStatus();
-    if (cached !== null) {
-      setIsAdmin(cached);
-      setAdminCheckReady(true);
+    const cached = getCachedRole();
+    if (cached !== undefined) {
+      setRole(cached);
       return;
     }
-
-    // Fetch from API if not cached
     (async () => {
       try {
         const profile = await api<{ memberships: Array<{ role: string }> }>("/me", { timeout: 15000 });
-        const hasAdminRole = profile.memberships?.some((m) => m.role === "admin" || m.role === "ADMIN");
-        setIsAdmin(hasAdminRole);
-        setCachedAdminStatus(hasAdminRole);
+        const roles = (profile.memberships || []).map((m) => String(m.role).toLowerCase());
+        const found = roles.includes("admin") ? "admin" : roles.includes("exec") ? "exec" : null;
+        setRole(found);
+        setCachedRole(found);
       } catch (e: any) {
-        console.error("Failed to check admin status:", e);
-        // Don't show error toast for admin check - it's not critical
-        setIsAdmin(false);
-        setCachedAdminStatus(false);
-      } finally {
-        setAdminCheckReady(true);
+        // Not worth a toast: the menu is missing until the next page load.
+        console.error("Failed to check role:", e);
       }
     })();
   }, []);
@@ -113,17 +108,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
     { label: "Events", href: "/events" },
     { label: "Voting", href: "/voting" },
     { label: "Results", href: "/results" },
-    ...(isAdmin
-      ? [
-          { label: "Bid List", href: "/bid-list" },
-          { label: "Settings", href: "/settings" },
-          { label: "Tag Management", href: "/admin/tags" },
-          { label: "User Management", href: "/admin/users" },
-          { label: "Duplicates", href: "/admin/duplicates" },
-          { label: "Activity Log", href: "/admin/audit" },
-          { label: "Analytics", href: "/analytics" },
-        ]
-      : []),
+    ...adminLinks.map(({ label, href }) => ({ label, href })),
   ];
 
   return (
@@ -164,17 +149,17 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
                   <TopbarWithLeftNav.NavItem selected={pathname === "/events"} href="/events">
                     Events
                   </TopbarWithLeftNav.NavItem>
-                  {adminCheckReady && isAdmin && (
+                  {role && (
                     <SubframeCore.DropdownMenu.Root>
                       <SubframeCore.DropdownMenu.Trigger asChild>
                         <button
-                          className={`flex items-center gap-1.5 px-3 py-2 text-sm font-medium rounded-lg transition-colors touch:min-h-[44px] ${pathname?.startsWith("/admin") || pathname === "/settings" || pathname === "/analytics"
+                          className={`flex items-center gap-1.5 px-3 py-2 text-sm font-medium rounded-lg transition-colors touch:min-h-[44px] ${adminLinks.some((link) => link.href === pathname)
                             ? "bg-primary/10 text-primary"
                             : "text-muted-foreground hover:bg-primary/5 hover:text-primary"
                             }`}
                         >
                           <Shield className="h-3.5 w-3.5" />
-                          Admin
+                          {isAdmin ? "Admin" : "Exec"}
                         </button>
                       </SubframeCore.DropdownMenu.Trigger>
                       <SubframeCore.DropdownMenu.Portal>
@@ -183,48 +168,15 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
                           align="start"
                           sideOffset={4}
                         >
-                          <DropdownMenu.DropdownItem
-                            icon={<Settings className="h-4 w-4" />}
-                            onClick={() => router.push("/settings")}
-                          >
-                            Settings
-                          </DropdownMenu.DropdownItem>
-                          <DropdownMenu.DropdownItem
-                            icon={<Tag className="h-4 w-4" />}
-                            onClick={() => router.push("/admin/tags")}
-                          >
-                            Tag Management
-                          </DropdownMenu.DropdownItem>
-                          <DropdownMenu.DropdownItem
-                            icon={<Users className="h-4 w-4" />}
-                            onClick={() => router.push("/admin/users")}
-                          >
-                            User Management
-                          </DropdownMenu.DropdownItem>
-                          <DropdownMenu.DropdownItem
-                            icon={<GitMerge className="h-4 w-4" />}
-                            onClick={() => router.push("/admin/duplicates")}
-                          >
-                            Duplicates
-                          </DropdownMenu.DropdownItem>
-                          <DropdownMenu.DropdownItem
-                            icon={<ListChecks className="h-4 w-4" />}
-                            onClick={() => router.push("/bid-list")}
-                          >
-                            Bid List
-                          </DropdownMenu.DropdownItem>
-                          <DropdownMenu.DropdownItem
-                            icon={<ScrollText className="h-4 w-4" />}
-                            onClick={() => router.push("/admin/audit")}
-                          >
-                            Activity Log
-                          </DropdownMenu.DropdownItem>
-                          <DropdownMenu.DropdownItem
-                            icon={<BarChart3 className="h-4 w-4" />}
-                            onClick={() => router.push("/analytics")}
-                          >
-                            Analytics
-                          </DropdownMenu.DropdownItem>
+                          {adminLinks.map(({ label, href, icon: Icon }) => (
+                            <DropdownMenu.DropdownItem
+                              key={href}
+                              icon={<Icon className="h-4 w-4" />}
+                              onClick={() => router.push(href)}
+                            >
+                              {label}
+                            </DropdownMenu.DropdownItem>
+                          ))}
                         </SubframeCore.DropdownMenu.Content>
                       </SubframeCore.DropdownMenu.Portal>
                     </SubframeCore.DropdownMenu.Root>

@@ -42,6 +42,7 @@ export default function UsersPage() {
   const [inviteEmail, setInviteEmail] = useState("");
   const [bulkInviteEmails, setBulkInviteEmails] = useState("");
   const [inviteMode, setInviteMode] = useState<"single" | "bulk">("single");
+  const [inviteRole, setInviteRole] = useState("member");
   const [inviting, setInviting] = useState(false);
 
   useEffect(() => {
@@ -112,7 +113,7 @@ export default function UsersPage() {
         
         const response = await api(`/memberships/invite?chapter_id=${chapterId}`, {
           method: "POST",
-          body: { emails: emailLines, role: "member" },
+          body: { emails: emailLines, role: inviteRole },
         });
         
         const data = response as any;
@@ -142,7 +143,7 @@ export default function UsersPage() {
         
         await api(`/memberships/invite?chapter_id=${chapterId}`, {
           method: "POST",
-          body: { email: inviteEmail.trim(), role: "member" },
+          body: { email: inviteEmail.trim(), role: inviteRole },
         });
         toast({
           title: "Invitation sent",
@@ -179,15 +180,18 @@ export default function UsersPage() {
   const stats = useMemo(() => {
     const total = memberships.length;
     const admins = memberships.filter((m) => m.role === "admin").length;
+    const execs = memberships.filter((m) => m.role === "exec").length;
     const members = memberships.filter((m) => m.role === "member").length;
     const observers = memberships.filter((m) => m.role === "observer").length;
-    return { total, admins, members, observers };
+    return { total, admins, execs, members, observers };
   }, [memberships]);
 
   const getRoleBadgeVariant = (role: string): "neutral" | "success" | "warning" | "error" => {
     switch (role) {
       case "admin":
         return "error";
+      case "exec":
+        return "warning";
       case "member":
         return "success";
       case "observer":
@@ -201,6 +205,8 @@ export default function UsersPage() {
     switch (role) {
       case "admin":
         return "Admin";
+      case "exec":
+        return "Exec";
       case "member":
         return "Member";
       case "observer":
@@ -272,6 +278,18 @@ export default function UsersPage() {
                   />
                 </div>
               )}
+              <select
+                aria-label="Role for the people you invite"
+                value={inviteRole}
+                onChange={(e) => setInviteRole(e.target.value)}
+                className="h-9 rounded-md border border-solid border-neutral-border bg-white px-2 text-body font-body text-default-font touch:min-h-[44px]"
+              >
+                {["member", "exec", "admin", "observer"].map((role) => (
+                  <option key={role} value={role}>
+                    {getRoleLabel(role)}
+                  </option>
+                ))}
+              </select>
               <Button
                 icon={<FeatherUserPlus />}
                 onClick={handleInvite}
@@ -311,6 +329,15 @@ export default function UsersPage() {
                 </span>
               </div>
               <span className="text-heading-1 font-heading-1 text-error-700">{stats.admins}</span>
+            </div>
+            <div className="flex grow shrink-0 basis-0 flex-col items-start gap-2 rounded-md bg-warning-100 px-6 py-6">
+              <div className="flex w-full items-center gap-2">
+                <IconWithBackground variant="warning" size="small" icon={<FeatherShield />} />
+                <span className="text-caption-bold font-caption-bold text-warning-700">
+                  EXEC
+                </span>
+              </div>
+              <span className="text-heading-1 font-heading-1 text-warning-700">{stats.execs}</span>
             </div>
             <div className="flex grow shrink-0 basis-0 flex-col items-start gap-2 rounded-md bg-brand-100 px-6 py-6">
               <div className="flex w-full items-center gap-2">
@@ -362,7 +389,7 @@ export default function UsersPage() {
                   >
                     All
                   </button>
-                  {["admin", "member", "observer"].map((role) => (
+                  {["admin", "exec", "member", "observer"].map((role) => (
                     <button
                       key={role}
                       onClick={() => setRoleFilter(roleFilter === role ? null : role)}

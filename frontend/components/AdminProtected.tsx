@@ -6,10 +6,11 @@ import { useToast } from "@/components/ToastProvider";
 
 /**
  * AdminProtected - Route protection for admin-only pages
- * Checks /api/me for admin role in any membership
+ * Checks /api/me for admin role in any membership. `allowExec` also lets exec
+ * in; use it only where the server does, or the page opens and then fails.
  * Redirects non-admins with toast message
  */
-export default function AdminProtected({ children }: { children: React.ReactNode }) {
+export default function AdminProtected({ children, allowExec = false }: { children: React.ReactNode; allowExec?: boolean }) {
   const router = useRouter();
   const { toast } = useToast();
   const [ready, setReady] = useState(false);
@@ -19,14 +20,12 @@ export default function AdminProtected({ children }: { children: React.ReactNode
     (async () => {
       try {
         const profile = await api<{ memberships: Array<{ role: string }> }>("/me");
-        // `exec` is a real role now (0013 widened the CHECK); it was previously
-        // unreachable, which is why exec-only routes behaved as admin-only.
         const hasAdminRole = profile.memberships?.some(
-          (m) => ["admin", "exec"].includes(String(m.role).toLowerCase()),
+          (m) => ["admin", ...(allowExec ? ["exec"] : [])].includes(String(m.role).toLowerCase()),
         );
         setIsAdmin(hasAdminRole);
         if (!hasAdminRole) {
-          toast({ title: "Access Denied", description: "Admin access required" });
+          toast({ title: "Access Denied", description: allowExec ? "Admin or exec access required" : "Admin access required" });
           router.replace("/dashboard");
         }
       } catch (e: any) {
@@ -37,7 +36,7 @@ export default function AdminProtected({ children }: { children: React.ReactNode
         setReady(true);
       }
     })();
-  }, [router, toast]);
+  }, [router, toast, allowExec]);
 
   if (!ready) {
     return (
