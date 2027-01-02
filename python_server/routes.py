@@ -140,7 +140,7 @@ async def invite_member(
     role = payload.get("role", "member")
     
     # Validate role
-    valid_roles = ["admin", "member", "observer"]
+    valid_roles = ["admin", "exec", "member", "observer"]
     if role not in valid_roles:
         raise HTTPException(status_code=400, detail=f"Invalid role. Must be one of: {', '.join(valid_roles)}")
     
@@ -235,7 +235,7 @@ async def update_membership_role(
         raise HTTPException(status_code=400, detail="role required")
     
     # Validate role
-    valid_roles = ["admin", "member", "observer"]
+    valid_roles = ["admin", "exec", "member", "observer"]
     if new_role not in valid_roles:
         raise HTTPException(status_code=400, detail=f"Invalid role. Must be one of: {', '.join(valid_roles)}")
     
@@ -370,7 +370,12 @@ async def list_fraternity_colors():
 class CreateBidListRequest(BaseModel):
     source_round_id: str
     name: str
-    bid_cap: Optional[int] = None
+    bid_cap: Optional[int] = Field(None, ge=1, le=500, strict=True)
+
+
+class BidCapRequest(BaseModel):
+    # Has to be sent: null is how you ask for no cap.
+    bid_cap: Optional[int] = Field(..., ge=1, le=500, strict=True)
 
 
 class UpdateEntryRequest(BaseModel):
@@ -411,6 +416,26 @@ async def create_my_bid_list(
         bid_cap=req.bid_cap,
         user_id=current_user["user_id"],
     )
+
+
+@router.patch("/chapters/me/bid-list")
+async def set_my_bid_cap(req: BidCapRequest, current_user: dict = Depends(get_current_user)):
+    """Set or clear the bid cap (admin or exec).
+
+    Needs no lock and works on a finalized list: how many bids are left matters
+    most while the answers come in.
+    """
+    chapter_id, _ = await _require_admin_or_exec(current_user)
+    active = await bid_list_service.get_active(chapter_id)
+    if not active:
+        raise HTTPException(status_code=404, detail="No bid list yet")
+    updated = await bid_list_service.set_cap(active["id"], req.bid_cap)
+    await audit.record(
+        chapter_id, current_user["user_id"], "bid_list.cap_change",
+        entity_type="bid_list", entity_id=active["id"],
+        before={"bid_cap": active["bid_cap"]}, after={"bid_cap": updated["bid_cap"]},
+    )
+    return updated
 
 
 @router.post("/chapters/me/bid-list/lock")

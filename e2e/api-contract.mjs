@@ -154,9 +154,7 @@ if (MS) {
   await t("PUT /memberships/{membership_id}", "none", `/memberships/${MS}?chapter_id=${C}`, { body: { role: "observer" }, expect: DENIED });
   await t("PUT /memberships/{membership_id}", "member", `/memberships/${MS}?chapter_id=${C}`, { body: { role: "admin" }, expect: 403 });
   await t("PUT /memberships/{membership_id}", "admin", `/memberships/${MS}?chapter_id=${C}`, { body: { role: "observer" }, expect: 200 });
-  await t("PUT /memberships/{membership_id}", "admin", `/memberships/${MS}?chapter_id=${C}`, {
-    body: { role: "exec" }, expect: 200, knownIf: (r) => r.status === 400, note: "exec cannot be assigned through the API",
-  });
+  await t("PUT /memberships/{membership_id}", "admin", `/memberships/${MS}?chapter_id=${C}`, { body: { role: "exec" }, expect: 200 });
   await t("PUT /memberships/{membership_id}", "admin", `/memberships/${MS}?chapter_id=${C}`, { body: { role: "member" }, expect: 200, note: "restore" });
 } else {
   results.push({ op: "PUT /memberships/{membership_id}", outcome: "FAIL", detail: "could not find the target membership id in GET /memberships" });
@@ -596,6 +594,11 @@ const newList = { source_round_id: R, name: `E2E ${stamp}` };
 await t("POST /chapters/me/bid-list", "none", "/chapters/me/bid-list", { body: newList, expect: DENIED });
 await t("POST /chapters/me/bid-list", "member", "/chapters/me/bid-list", { body: newList, expect: 403 });
 await t("POST /chapters/me/bid-list", "admin", "/chapters/me/bid-list", { body: newList, expect: [200, 201, 400, 409], note: "a list already exists in the seed" });
+for (const [as, expect] of [["none", DENIED], ["member", 403], ["exec", 200]]) {
+  await t("PATCH /chapters/me/bid-list", as, "/chapters/me/bid-list", { body: { bid_cap: 20 }, expect });
+}
+await t("PATCH /chapters/me/bid-list", "admin", "/chapters/me/bid-list", { body: { bid_cap: 0 }, expect: 422, note: "cap below 1" });
+await t("PATCH /chapters/me/bid-list", "admin", "/chapters/me/bid-list", { body: {}, expect: 422, note: "cap left out" });
 await t("POST /chapters/me/bid-list/lock", "none", "/chapters/me/bid-list/lock", { expect: DENIED });
 await t("POST /chapters/me/bid-list/lock", "member", "/chapters/me/bid-list/lock", { expect: 403 });
 await t("POST /chapters/me/bid-list/lock", "admin", "/chapters/me/bid-list/lock", { expect: 200 });

@@ -67,7 +67,8 @@ export async function signOut(): Promise<void> {
   // person to sign in on a shared laptop inherits the previous user's chapter.
   try {
     localStorage.removeItem("rushapp_chapter_id");
-    localStorage.removeItem("rushapp_admin_status");
+    localStorage.removeItem("rushapp_role");
+    localStorage.removeItem("rushapp_admin_status"); // what rushapp_role replaced
     localStorage.removeItem("user_email");
     localStorage.removeItem("user_name");
     // Legacy key from the snapshot-token era; clear it so it cannot be picked

@@ -102,6 +102,15 @@ class BidListService:
         )
         return self._row_to_dict(row) if row else None
 
+    async def set_cap(self, bid_list_id: str, bid_cap: Optional[int]) -> dict:
+        row = await get_db().execute_one(
+            """UPDATE bid_lists SET bid_cap = $2, updated_at = NOW() WHERE id = $1
+               RETURNING id, chapter_id, source_round_id, name, bid_cap,
+                         locked_by, locked_at, finalized_at, created_at, updated_at""",
+            bid_list_id, bid_cap,
+        )
+        return self._row_to_dict(row)
+
     async def get_with_entries(self, bid_list_id: str) -> dict:
         """Return the bid list + all entries (with PNM info + vote summary)."""
         db = get_db()

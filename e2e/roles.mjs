@@ -9,9 +9,8 @@
  *                 every public page renders
  *   member     -> admin pages (settings, admin/*, bid-list) bounce to
  *                 /dashboard; everything else renders with no 5xx
- *   exec       -> AdminProtected lets exec in; any 403 the page then gets from
- *                 the API is recorded (the backend treats most of those
- *                 routes as admin-only)
+ *   exec       -> opens Bid List and Activity Log, which are also the only two
+ *                 items in the Exec menu; every other admin page bounces
  *   admin      -> everything renders, no 4xx/5xx at load
  *
  * It also checks the navigation each role is offered, and the one flow that
@@ -41,14 +40,13 @@ const users = {
 };
 
 const ADMIN_ONLY = new Set(["settings", "admin-users", "admin-tags", "admin-audit", "admin-duplicates", "bid-list"]);
+// The server lets exec use these two, and no other admin page.
+const EXEC_PAGES = new Map([["bid-list", "Bid List"], ["admin-audit", "Activity Log"]]);
+const sentAway = (role, name) => ADMIN_ONLY.has(name) && (role === "member" || (role === "exec" && !EXEC_PAGES.has(name)));
 // Pages a member can open whose load calls an admin-only endpoint.
 const EXPECTED_403 = {
   member: { analytics: /voting-patterns/ },
-  exec: {
-    analytics: /voting-patterns/,
-    "admin-users": /memberships/,
-    "admin-duplicates": /duplicates/,
-  },
+  exec: { analytics: /voting-patterns/ },
 };
 
 const findings = [];
@@ -144,9 +142,9 @@ for (const role of ["member", "exec", "admin"]) {
     if (row.http5xx.length) note("high", `${role}: ${r.path} got a 5xx at load`, row.http5xx[0]);
 
     if (ADMIN_ONLY.has(r.name)) {
-      if (role === "member") {
-        if (stayed) note("blocker", `A member can open admin page ${r.path}`, "expected a redirect to /dashboard");
-        else if (here !== "/dashboard") note("medium", `Member redirect from ${r.path} went to ${row.landed}`, "expected /dashboard");
+      if (sentAway(role, r.name)) {
+        if (stayed) note("blocker", `${role} can open admin page ${r.path}`, "expected a redirect to /dashboard");
+        else if (here !== "/dashboard") note("medium", `${role} redirect from ${r.path} went to ${row.landed}`, "expected /dashboard");
       } else if (!stayed) {
         note("high", `${role} was redirected away from ${r.path}`, `landed on ${row.landed}`);
       }
@@ -160,15 +158,12 @@ for (const role of ["member", "exec", "admin"]) {
     // redirected away from is fine; anything else is worth reading.
     const allowed = EXPECTED_403[role]?.[r.name];
     const unexpected = row.http4xx.filter((t) => {
-      if (role === "member" && ADMIN_ONLY.has(r.name)) return false;
+      if (sentAway(role, r.name)) return false;
       if (allowed && allowed.test(t) && /-> 403/.test(t)) return false;
       if (/pnm-card|share-card|\/qr/.test(t)) return false; // Supabase Storage, not reachable locally
       return true;
     });
-    if (role === "exec" && ADMIN_ONLY.has(r.name) && row.http4xx.some((t) => /-> 403/.test(t))) {
-      note("medium", `exec can open ${r.path} but its API refuses them (known)`,
-        row.http4xx.filter((t) => /-> 403/.test(t)).slice(0, 2).join(" | "));
-    } else if (unexpected.length) {
+    if (unexpected.length) {
       note(role === "admin" ? "high" : "medium", `${role}: ${r.path} got a 4xx at load`, unexpected.slice(0, 2).join(" | "));
     }
   }
@@ -180,9 +175,12 @@ for (const role of ["member", "exec", "admin"]) {
   const adminMenu = await page.getByText("Admin", { exact: true }).first().isVisible().catch(() => false);
   if (role === "admin" && !adminMenu) note("high", "Admin does not see the Admin menu", "");
   if (role === "member" && adminMenu) note("high", "A member sees the Admin menu", "");
-  if (role === "exec" && !adminMenu) {
-    note("medium", "exec has no Admin menu, so no link to the bid list they are allowed to use (known)",
-      "layout.tsx shows the menu for role admin only; AdminProtected and the bid-list API both admit exec.");
+  if (role === "exec") {
+    if (adminMenu) note("high", "An exec sees the Admin menu", "");
+    await page.getByRole("button", { name: "Exec", exact: true }).click({ timeout: 5000 }).catch(() => {});
+    const items = (await page.getByRole("menuitem").allInnerTexts()).map((s) => s.trim()).sort();
+    const want = [...EXEC_PAGES.values()].sort();
+    if (items.join() !== want.join()) note("high", "The exec menu is wrong", `shows [${items}], wanted [${want}]`);
   }
   await page.close();
 

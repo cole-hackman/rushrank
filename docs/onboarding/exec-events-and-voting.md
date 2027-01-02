@@ -4,7 +4,7 @@
 
 **Written 11 November 2026, updated the same day** after the fixes on this branch. Every step here was confirmed in the code. Things that currently do not work are listed separately under [Known problems](#known-problems).
 
-> **You need the Admin role for most of this guide.** RushRank has no working "exec" role today. Creating events, starting and chairing a voting session, making cuts, tagging and importing all require Admin. Ask your chapter's admin to set your role on **Admin → User Management**. Ordinary members can still check PNMs in, add PNMs at an event, post notes and vote.
+> **You need the Admin role for most of this guide.** The **Exec** role covers the bid list (Part 6), GPA waivers, the PowerPoint deck and the Activity Log. Creating events, starting and chairing a voting session, making cuts, tagging and importing all require Admin. Ask your chapter's admin to set your role on **Admin → User Management**. Ordinary members can still check PNMs in, add PNMs at an event, post notes and vote.
 
 ## Part 1: Events
 
@@ -153,15 +153,19 @@ Nothing is changed until you confirm. Cuts are recorded in the Activity Log.
 
 ## Part 6: The bid list
 
-**Admin → Bid List.**
+**Admin → Bid List**, or **Exec → Bid List**.
 
 ### Build it
 
-1. The first time, choose the round to start from. Everyone from that round is placed in **Maybe**, ordered by score.
+1. The first time, type how many bids you can give, if there is a limit, and choose the round to start from. Everyone from that round is placed in **Maybe**, ordered by score.
 2. Choose **Start editing**. Only one person can edit at a time; your lock lasts 10 minutes and renews while you work.
 3. Drag PNMs between **Bid**, **Maybe** and **Cut**.
 4. **CSV** and **PDF** export the list at any point.
 5. When the chapter has decided, choose **Finalize** and confirm. The list becomes read-only.
+
+### Set the bid cap
+
+Choose **Set a bid cap** (or **Change cap**) under the title, type a number from 1 to 500 and choose **Save**. Leave it empty for no cap. You can change it at any time, also after finalizing. The page then shows how many bids are left. Accepted and offered bids count against the cap; a declined one gives a bid back.
 
 ### Track answers
 
@@ -174,7 +178,7 @@ Each PNM in the **Bid** column has a dropdown: **Not sent**, **Offered**, **Acce
 - **Export All PNMs**: a spreadsheet of the roster.
 - **Export Event Attendance**: a spreadsheet for one event.
 - **Export All PNM Images (ZIP)**: a card image per PNM.
-- **Download .pptx**: a slide per PNM for the bid meeting. Admins only, up to 200 PNMs.
+- **Download .pptx**: a slide per PNM for the bid meeting. Admins and execs only, up to 200 PNMs.
 - **Export Filtered** and **Export Comparison**: reached from the roster. Filter the roster and use its **Export CSV**, or tick PNMs and use **Compare**.
 
 **Admin → Analytics:**
@@ -192,7 +196,6 @@ Each PNM in the **Bid** column has a dropdown: **Not sent**, **Offered**, **Acce
 
 | Problem | What to do |
 |---|---|
-| **There is no usable exec role.** It cannot be assigned, and almost everything in this guide needs Admin. | Make the rush committee Admins. |
 | **Members see buttons they cannot use:** Add Event, event edit and delete, Start Session, Make cuts, Bulk Tag. They get an error. | Tell members to ignore them. |
 
 ### Events and check-in
@@ -234,7 +237,6 @@ Each PNM in the **Bid** column has a dropdown: **Not sent**, **Offered**, **Acce
 |---|---|
 | **Export CSV on the Results page leads nowhere useful.** | Use **Analytics → Exports**. |
 | **There is no link to Results on a phone.** | After a session you are taken there automatically; otherwise use a laptop. |
-| **You cannot set a bid cap,** so "bids left" never shows on a list you create. | Track the cap yourselves. |
 | **"Take over editing" fails** until the other person's lock is 10 minutes old, even though the banner offers it. | Ask them to stop editing, or wait. |
 | **There is one bid list per chapter.** It cannot be reset or reopened once finalized. | Do not finalize until you are sure. |
 | **The bid list spreadsheet has no outcome column.** | Read outcomes from the page. |

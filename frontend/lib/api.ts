@@ -462,6 +462,11 @@ export async function createBidList(body: {
   return api<BidList>("/chapters/me/bid-list", { method: "POST", body });
 }
 
+/** Set the bid cap, or clear it with null. Needs no lock. */
+export async function setBidCap(bidCap: number | null): Promise<BidList> {
+  return api<BidList>("/chapters/me/bid-list", { method: "PATCH", body: { bid_cap: bidCap } });
+}
+
 export async function acquireBidListLock(): Promise<BidList> {
   return api<BidList>("/chapters/me/bid-list/lock", { method: "POST" });
 }

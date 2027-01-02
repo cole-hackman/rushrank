@@ -2907,12 +2907,12 @@ class InvitationService:
         if not user_id:
             raise HTTPException(status_code=500, detail="Failed to get user ID")
         
-        # Memberships table uses lowercase text values: 'admin', 'member', 'observer'
+        # Memberships table uses lowercase text values: 'admin', 'exec', 'member', 'observer'
         # No need to map - use the role directly as it comes from frontend
-        db_role = role.lower()  # Ensure lowercase: 'admin', 'member', 'observer'
+        db_role = role.lower()
         
         # Validate role
-        valid_roles = ["admin", "member", "observer"]
+        valid_roles = ["admin", "exec", "member", "observer"]
         if db_role not in valid_roles:
             raise HTTPException(status_code=400, detail=f"Invalid role: {role}. Must be one of: {', '.join(valid_roles)}")
         

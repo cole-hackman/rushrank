@@ -8,7 +8,7 @@ import { ChevronDown, Check } from "lucide-react";
  * UserRoleEditor - Dropdown component for changing user roles
  * Shows current role and allows selection of new role
  */
-type Role = "admin" | "member" | "observer";
+type Role = "admin" | "exec" | "member" | "observer";
 
 interface UserRoleEditorProps {
   currentRole: string;
@@ -20,12 +20,14 @@ interface UserRoleEditorProps {
 
 const ROLE_LABELS: Record<string, string> = {
   admin: "Admin",
+  exec: "Exec",
   member: "Member",
   observer: "Observer",
 };
 
 const ROLE_COLORS: Record<string, string> = {
   admin: "bg-red-50 text-red-700 border-red-200",
+  exec: "bg-purple-50 text-purple-700 border-purple-200",
   member: "bg-blue-50 text-blue-700 border-blue-200",
   observer: "bg-gray-50 text-gray-700 border-gray-200",
 };
@@ -54,7 +56,7 @@ export function UserRoleEditor({
     }
   };
 
-  const roles: Role[] = ["admin", "member", "observer"];
+  const roles: Role[] = ["admin", "exec", "member", "observer"];
 
   return (
     <div className="relative">
