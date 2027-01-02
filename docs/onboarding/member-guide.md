@@ -64,9 +64,9 @@ This matters. It tells the rush chair which PNMs nobody has spoken to yet, and i
 3. Tick **Post anonymously** if you do not want your name shown to other brothers.
 4. Tap **Post Comment**.
 
-To take back something you wrote, tap **Delete** on it. You see **Delete** only on your own notes. Admins see it on every note.
-
 The PNM's page also shows **Who's met him** and which events they attended.
+
+To take back something you wrote, tap **Delete** on it. You see **Delete** only on your own notes. Admins see it on every note.
 
 ### Before rush: the pipeline
 
