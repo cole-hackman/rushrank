@@ -5,6 +5,7 @@ import { api } from "@/lib/api";
 import { useToast } from "@/components/ToastProvider";
 import { Button } from "@/ui/components/Button";
 import { LazyQrScanner as QrScanner } from "@/components/events/LazyQrScanner";
+import { UndoCheckInButton } from "@/components/events/UndoCheckInButton";
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/ui/tabs";
 import { Avatar } from "@/ui/components/Avatar";
 import { ArrowLeft, Search, CheckCircle2, Users } from "lucide-react";
@@ -296,9 +297,15 @@ export function CheckInView({ onBack }: CheckInViewProps) {
                             </div>
                           </div>
                           {isCheckedIn ? (
-                            <div className="flex items-center gap-2 text-green-600">
+                            <div className="flex shrink-0 items-center gap-2 text-green-600">
                               <CheckCircle2 className="h-5 w-5" />
-                              <span className="text-sm font-medium">Checked In</span>
+                              <span className="sr-only text-sm font-medium sm:not-sr-only">Checked In</span>
+                              <UndoCheckInButton
+                                eventId={selectedEventId}
+                                pnmId={pnm.id}
+                                name={pnm.name}
+                                onUndone={loadAttendance}
+                              />
                             </div>
                           ) : (
                             <Button

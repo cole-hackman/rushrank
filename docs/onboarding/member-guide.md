@@ -66,6 +66,8 @@ This matters. It tells the rush chair which PNMs nobody has spoken to yet, and i
 
 The PNM's page also shows **Who's met him** and which events they attended.
 
+To take back something you wrote, tap **Delete** on it. You see **Delete** only on your own notes. Admins see it on every note.
+
 ### Before rush: the pipeline
 
 If you know someone who might rush, or someone has messaged the chapter:

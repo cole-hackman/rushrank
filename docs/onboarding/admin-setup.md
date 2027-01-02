@@ -72,6 +72,8 @@ On **User Management**, open the role control in a brother's row and pick one. Y
 | **Member** | Browse PNMs, add PNMs in Rush Mode, check PNMs in, post notes, mark who they have met, work the pipeline, vote, see results. |
 | **Observer** | Look only. An observer cannot vote, post notes or change anything. |
 
+When a brother leaves, choose **Remove** in his row and confirm. He loses access right away. His past votes, notes and check-ins stay, so no result changes, and any prospects he had claimed go back to nobody. You cannot remove yourself; another admin has to. To let him back in, invite him again.
+
 Whoever will create events and run voting sessions needs to be an **Admin**. See the [guide for running events and voting](exec-events-and-voting.md).
 
 Role changes are recorded in the Activity Log.
@@ -166,7 +168,6 @@ These do not work as you would expect today. Each has a workaround where one exi
 | **"Invitation sent" appears even when no email was sent.** Invitation emails depend on a separate email service being configured for your RushRank installation. | Tell brothers to use **Forgot password?**, as in step 5. |
 | **You cannot invite someone who is already in the chapter.** | Change their role on User Management. If they cannot sign in, have them use **Forgot password?**. |
 | **There is no "exec" role to pick,** although some screens mention one. | Make your rush committee Admins. |
-| **You cannot remove someone from the chapter.** | Set them to **Observer**. |
 | **Nothing stops you demoting the last admin, including yourself.** | Keep at least two admins. |
 | **A brother who belongs to two chapters may land in the wrong one.** | Avoid inviting an email that is already in another chapter. |
 

@@ -29,6 +29,7 @@ import os
 import pathlib
 import threading
 import uuid
+from contextlib import asynccontextmanager
 
 import asyncpg
 import pytest
@@ -232,6 +233,11 @@ class _TxDatabaseManager:
 
     async def execute_command(self, query: str, *args):
         return await self.conn.execute(query, *args)
+
+    @asynccontextmanager
+    async def transaction(self):
+        async with self.conn.transaction():
+            yield self.conn
 
 
 @pytest.fixture

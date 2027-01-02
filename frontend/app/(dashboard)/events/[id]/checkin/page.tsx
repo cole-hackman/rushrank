@@ -15,6 +15,7 @@ import { useToast } from "@/components/ToastProvider";
 import { Button } from "@/ui/components/Button";
 import { TextField } from "@/ui/components/TextField";
 import { LazyQrScanner as QrScanner } from "@/components/events/LazyQrScanner";
+import { UndoCheckInButton } from "@/components/events/UndoCheckInButton";
 import { Avatar } from "@/ui/components/Avatar";
 import { Badge } from "@/ui/components/Badge";
 import { Search, QrCode, ArrowLeft, Users, CheckCircle2 } from "lucide-react";
@@ -323,6 +324,12 @@ export default function CheckInPage() {
                   </div>
                 </div>
                 <CheckCircle2 className="h-5 w-5 text-green-600" />
+                <UndoCheckInButton
+                  eventId={eventId}
+                  pnmId={attendance.pnm_id}
+                  name={attendance.pnm_name || "this PNM"}
+                  onUndone={loadAttendance}
+                />
               </div>
             ))}
           </div>

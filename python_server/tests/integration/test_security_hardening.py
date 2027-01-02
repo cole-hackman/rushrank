@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import json
 import uuid
+from types import SimpleNamespace
 
 import pytest
 from fastapi import HTTPException
@@ -332,6 +333,7 @@ async def test_rounds_for_another_chapter_is_403_not_500(seeded, other, wired):
 class FakeSocket:
     def __init__(self, first_message):
         self.first_message = first_message
+        self.state = SimpleNamespace()
 
     async def receive_text(self):
         if isinstance(self.first_message, Exception):

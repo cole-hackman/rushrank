@@ -37,7 +37,8 @@ const FILTERS: Array<{ label: string; prefix?: string }> = [
   { label: "Everything" },
   { label: "Rounds", prefix: "round." },
   { label: "PNMs", prefix: "pnm." },
-  { label: "Roles", prefix: "membership." },
+  { label: "Members", prefix: "membership." },
+  { label: "Check-ins", prefix: "attendance." },
   { label: "Bid list", prefix: "bid_list." },
 ];
 
@@ -50,6 +51,8 @@ const ACTIONS: Record<string, { label: string; icon: React.ReactNode; tone: stri
   "pnm.bulk_archive": { label: "Archived PNMs", icon: <FeatherArchive />, tone: "text-warning-600" },
   "pnm.delete": { label: "Deleted a PNM", icon: <FeatherTrash2 />, tone: "text-error-600" },
   "membership.role_change": { label: "Changed a role", icon: <FeatherShield />, tone: "text-warning-600" },
+  "membership.remove": { label: "Removed a member", icon: <FeatherTrash2 />, tone: "text-error-600" },
+  "attendance.remove": { label: "Undid a check-in", icon: <FeatherArchive />, tone: "text-warning-600" },
   "bid_list.finalize": { label: "Finalized the bid list", icon: <FeatherListChecks />, tone: "text-success-700" },
 };
 
@@ -238,6 +241,12 @@ function describe(entry: AuditEntry): string | null {
   }
   if (action === "membership.role_change") {
     return `${before?.role ?? "?"} → ${after?.role ?? "?"}`;
+  }
+  if (action === "membership.remove") {
+    return [before?.name, before?.email].filter(Boolean).join(", ") + (before?.role ? ` (${before.role})` : "");
+  }
+  if (action === "attendance.remove") {
+    return `${before?.pnm ?? "A PNM"} at ${before?.event ?? "an event"}`;
   }
   if (action === "round.create") {
     return `${after?.type ?? "round"} with ${after?.pnm_count ?? 0} PNMs`;
